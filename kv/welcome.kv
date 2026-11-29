@@ -16,22 +16,19 @@
         Widget:
             size_hint_y: 0.04
 
-        # Mascota Choclito arriba como protagonista (estilo Choclito.html)
+        # Mascota Choclito arriba como protagonista (estilo StudyMate_v2_con_Choclito.html)
         AnchorLayout:
             anchor_x: 'center'
             anchor_y: 'center'
             size_hint_y: None
-            height: '250dp'
-            Image:
-                source: 'img/choclito_2.png'
-                size_hint: (None, None)
-                size: ('230dp', '230dp')
-                allow_stretch: True
-                keep_ratio: True
+            height: '236dp'
+            ChoclitoImage:
+                pose: 'hero'
+                icon_size: 220
 
-        # Título
+        # Título (antes: "[b]CalcuBro[/b]")
         Label:
-            text: "[b]CalcuBro[/b]"
+            text: "[b]StudyMate[/b]"
             markup: True
             font_size: '34sp'
             color: app.text_primary

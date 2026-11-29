@@ -7,6 +7,7 @@ from kivy.app import App
 class HomeScreen(Screen):
     greeting_text = StringProperty("Buenos días")
     student_subtitle = StringProperty("")
+    choclito_pose = StringProperty("cool")
     choclito_bubble_text = StringProperty("¡Hola! Revisa tu día y sigue sumando avances.")
 
     # Horario dinámico de hoy
@@ -104,18 +105,39 @@ class HomeScreen(Screen):
             self.progress_avg_text = "0.00"
             self.motivational_text = "Registra tus materias para monitorear tu progreso académico."
 
-        # 5. Mensaje dinámico de Choclito adaptado al usuario
+        # 5. Mensaje y pose dinámica de Choclito adaptado al estado real del usuario
+        has_schedule = any(bool(day) for day in store.schedule)
+        has_any_data = bool(subjects or store.reminders or has_schedule or store.diary_entries)
         name_suffix = f", {first_name}" if first_name else ""
         pending_phrase = (
             "no tienes pendientes activos"
             if cnt == 0
             else f"tienes {cnt} {'pendiente' if cnt == 1 else 'pendientes'}"
         )
-        if avg is not None:
+
+        if not has_any_data:
+            self.choclito_pose = "hero"
             self.choclito_bubble_text = (
-                f"Hoy {pending_phrase} y vas con {avg:.2f} de promedio. ¡Tú puedes{name_suffix}!"
+                f"¡Hola{name_suffix}! Tu espacio está listo. Agrega tus materias, horario o recordatorios para empezar."
             )
+        elif avg is not None:
+            if adv > 0 and avg < 7.0:
+                self.choclito_pose = "think"
+                self.choclito_bubble_text = (
+                    f"Hoy {pending_phrase} y tu promedio es {avg:.2f}. Un repaso a tiempo ayuda mucho{name_suffix}."
+                )
+            elif adv > 0 and avg >= 9.0 and cnt == 0:
+                self.choclito_pose = "party"
+                self.choclito_bubble_text = (
+                    f"¡Sin pendientes y con {avg:.2f} de promedio! Sigue así{name_suffix}."
+                )
+            else:
+                self.choclito_pose = "cool"
+                self.choclito_bubble_text = (
+                    f"Hoy {pending_phrase} y vas con {avg:.2f} de promedio. ¡Tú puedes{name_suffix}!"
+                )
         else:
+            self.choclito_pose = "cool"
             self.choclito_bubble_text = (
                 f"Hoy {pending_phrase}. Registra tus materias para ver tu promedio{name_suffix}."
             )

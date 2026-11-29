@@ -5,7 +5,7 @@ from kivy.uix.button import Button
 from kivy.uix.textinput import TextInput
 from kivy.uix.modalview import ModalView
 from kivy.uix.spinner import Spinner
-from kivy.properties import StringProperty, NumericProperty
+from kivy.properties import StringProperty, NumericProperty, BooleanProperty
 from kivy.app import App
 
 
@@ -270,6 +270,10 @@ class DetailScreen(Screen):
     goal_note = NumericProperty(8.5)
     goal_status_text = StringProperty("")
     min_status_text = StringProperty("")
+    goal_is_ok = BooleanProperty(True)
+    min_is_ok = BooleanProperty(True)
+    choclito_pose = StringProperty("think")
+    choclito_message = StringProperty("Registra tus evaluaciones para calcular cuánto necesitas.")
 
     def on_pre_enter(self, *args):
         self.refresh_detail()
@@ -288,6 +292,10 @@ class DetailScreen(Screen):
         subj = self.get_current_subject()
         if not subj:
             self.subject_title = "Sin materia seleccionada"
+            self.choclito_pose = "think"
+            self.choclito_message = "Selecciona una materia para revisar su detalle."
+            self.goal_status_text = ""
+            self.min_status_text = ""
             return
 
         self.subject_title = subj.get('n', 'Materia')
@@ -308,11 +316,32 @@ class DetailScreen(Screen):
         self.evaluated_percent = pc['ev']
         self.pending_percent = pc['pend']
 
-        # Proyecciones
-        _, g_msg = store.calc_need(self.goal_note, pc['pts'], pc['pend'], 10.0)
-        _, m_msg = store.calc_need(self.min_note, pc['pts'], pc['pend'], 10.0)
+        # Proyecciones y estado adaptativo de Choclito (sin datos vs con calificaciones)
+        g_status, g_msg = store.calc_need(self.goal_note, pc['pts'], pc['pend'], 10.0)
+        m_status, m_msg = store.calc_need(self.min_note, pc['pts'], pc['pend'], 10.0)
+        self.goal_is_ok = (g_status == 'ok')
+        self.min_is_ok = (m_status == 'ok')
         self.goal_status_text = f"Objetivo ({self.goal_note:.1f}): {g_msg}"
         self.min_status_text = f"Para aprobar ({self.min_note:.1f}): {m_msg}"
+
+        if not categories:
+            self.choclito_pose = "think"
+            self.choclito_message = "Crea categorías de evaluación para calcular tu promedio y tu meta."
+        elif pc['ev'] <= 0:
+            self.choclito_pose = "read"
+            self.choclito_message = "Aún no hay notas calificadas aquí. Registra tu primera evaluación para ver el diagnóstico."
+        elif g_status == 'ok' and (g_msg.startswith('Meta alcanzada') or g_msg.startswith('¡Meta asegurada')):
+            self.choclito_pose = "party"
+            self.choclito_message = "¡Meta asegurada! Buen trabajo."
+        elif g_status == 'ok':
+            self.choclito_pose = "cool"
+            self.choclito_message = "Tu objetivo es posible: concéntrate en lo pendiente."
+        elif m_status == 'ok':
+            self.choclito_pose = "think"
+            self.choclito_message = "El objetivo está difícil, pero aprobar sí se puede. ¡Sin prisa!"
+        else:
+            self.choclito_pose = "sad"
+            self.choclito_message = "Con estos datos no alcanza. Aún puedes pedir ayuda y reorganizarte."
 
         card_bg = app.card_color
         card_border = app.card_border

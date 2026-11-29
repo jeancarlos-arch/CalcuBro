@@ -241,7 +241,13 @@ class ScheduleScreen(Screen):
         blue_hex = app.accent_blue_hex
 
         if not classes:
-            empty_box = BoxLayout(orientation='vertical', size_hint_y=None, height='100dp', padding=[16, 16], spacing=6)
+            from kivy.factory import Factory
+            from kivy.metrics import dp
+            day_name = self.day_names[self.current_day_idx]
+            has_any_class = any(bool(day_list) for day_list in store.schedule)
+
+            empty_box = BoxLayout(orientation='vertical', size_hint_y=None, padding=[14, 12], spacing=6)
+            empty_box.bind(minimum_height=empty_box.setter('height'))
             with empty_box.canvas.before:
                 from kivy.graphics import Color, RoundedRectangle, Line
                 Color(*card_bg)
@@ -251,15 +257,32 @@ class ScheduleScreen(Screen):
                 empty_box.bind(pos=lambda obj, val, r=r_c, l=l_c: (setattr(r, 'pos', val), setattr(l, 'rounded_rectangle', [obj.x, obj.y, obj.width, obj.height, 12])),
                                size=lambda obj, val, r=r_c, l=l_c: (setattr(r, 'size', val), setattr(l, 'rounded_rectangle', [obj.x, obj.y, obj.width, obj.height, 12])))
 
-            day_name = self.day_names[self.current_day_idx]
-            lbl1 = Label(text=f"[b]Sin clases programadas para el {day_name}[/b]", markup=True,
-                         color=text_p, font_size='14sp', size_hint_y=None, height='24dp')
-            lbl1.bind(size=lbl1.setter('text_size'))
-            lbl2 = Label(text="Toca '+ Agregar clase' para registrar tu horario de este día.",
-                         color=text_s, font_size='12sp', size_hint_y=None, height='36dp')
-            lbl2.bind(size=lbl2.setter('text_size'))
-            empty_box.add_widget(lbl1)
-            empty_box.add_widget(lbl2)
+            if getattr(app, 'mascot_enabled', True) and app.get_mascot_source('sleep'):
+                if not has_any_class:
+                    sleep_msg = f"Aún no tienes clases en tu horario. Toca '+ Agregar clase' o importa una foto para comenzar."
+                else:
+                    sleep_msg = f"Hoy no hay clases el {day_name}. ¡Buen momento para descansar o repasar un poquito!"
+                banner = Factory.ChoclitoBanner(
+                    pose='sleep',
+                    message=sleep_msg,
+                    mascot_size=76,
+                    inside_card=True
+                )
+                empty_box.add_widget(banner)
+            else:
+                lbl1 = Label(text=f"[b]Sin clases programadas para el {day_name}[/b]", markup=True,
+                             color=text_p, font_size='14sp', size_hint_y=None, height='24dp', halign='left')
+                lbl1.bind(size=lbl1.setter('text_size'))
+                sub_msg = (
+                    "Toca '+ Agregar clase' para registrar tu horario de este día."
+                    if has_any_class
+                    else "Sin clases registradas. Toca '+ Agregar clase' o importa una foto de tu horario."
+                )
+                lbl2 = Label(text=sub_msg, color=text_s, font_size='12sp', size_hint_y=None, height='36dp', halign='left')
+                lbl2.bind(size=lbl2.setter('text_size'))
+                empty_box.add_widget(lbl1)
+                empty_box.add_widget(lbl2)
+
             container.add_widget(empty_box)
             return
 

@@ -1,5 +1,6 @@
 import os
 import sys
+import random
 from kivy.config import Config
 
 # Configuración de ventana para apariencia móvil en desarrollo de escritorio
@@ -13,8 +14,14 @@ from kivy.core.window import Window
 from kivy.core.text import LabelBase
 from kivy.uix.screenmanager import ScreenManager, SlideTransition
 from kivy.uix.floatlayout import FloatLayout
+from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.relativelayout import RelativeLayout
+from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.label import Label
-from kivy.properties import StringProperty, ColorProperty, BooleanProperty
+from kivy.properties import StringProperty, ColorProperty, BooleanProperty, NumericProperty
+from kivy.animation import Animation
+from kivy.metrics import dp
+from kivy.factory import Factory
 from kivy.clock import Clock
 
 # Paletas de colores: Modo Oscuro (prototipo actual) y Modo Claro (limpio y accesible)
@@ -77,6 +84,131 @@ base_dir = os.path.dirname(os.path.abspath(__file__))
 font_path = os.path.join(base_dir, 'assets', 'fonts', 'MaterialIcons-Regular.ttf')
 if os.path.exists(font_path):
     LabelBase.register(name='MaterialIcons', fn_regular=font_path)
+
+# Poses de la mascota Choclito en img/ y consejos rápidos (fieles al prototipo HTML)
+CHOCLITO_POSES = {
+    'party': 'choclito_1.png',
+    'hero': 'choclito_2.png',
+    'think': 'choclito_3.png',
+    'sad': 'choclito_4.png',
+    'read': 'choclito_5.png',
+    'cool': 'choclito_6.png',
+    'sleep': 'choclito_7.png',
+}
+
+CHOCLITO_TIPS = [
+    "Un repaso de 10 minutos hoy te ahorra horas mañana.",
+    "Estudia en bloques de 25 minutos y descansa 5.",
+    "Cada pequeño avance suma. ¡Yo te acompaño!",
+    "Pedir ayuda a tiempo también es estudiar bien.",
+]
+
+
+def resolve_mascot_image(pose='cool'):
+    """Resuelve de forma portable la ruta de una pose en img/ con fallback seguro."""
+    img_dir = os.path.join(base_dir, 'img')
+    filename = CHOCLITO_POSES.get(pose, CHOCLITO_POSES['cool'])
+    candidate = os.path.join(img_dir, filename)
+    if os.path.exists(candidate):
+        return candidate
+    for fallback_name in CHOCLITO_POSES.values():
+        fallback_path = os.path.join(img_dir, fallback_name)
+        if os.path.exists(fallback_path):
+            return fallback_path
+    return ''
+
+
+class ChoclitoImage(RelativeLayout):
+    """Ilustración de Choclito con ruta verificada y flotación suave sin desbordar."""
+    pose = StringProperty('cool')
+    icon_size = NumericProperty(84)
+    image_source = StringProperty('')
+    bob_y = NumericProperty(0.0)
+
+    def __init__(self, **kwargs):
+        self._anim = None
+        super().__init__(**kwargs)
+        self._update_source()
+        self.bind(pose=self._on_pose_change)
+
+    def _on_pose_change(self, *args):
+        self._update_source()
+
+    def _update_source(self):
+        self.image_source = resolve_mascot_image(self.pose)
+        if self.parent is not None and self.image_source and self._anim is None:
+            self._start_bob()
+        elif not self.image_source:
+            self._stop_bob()
+
+    def on_parent(self, instance, parent):
+        if parent is not None and self.image_source:
+            self._start_bob()
+        else:
+            self._stop_bob()
+
+    def _start_bob(self):
+        self._stop_bob()
+        if not self.image_source:
+            return
+        anim = (
+            Animation(bob_y=dp(3), duration=1.6, t='in_out_sine')
+            + Animation(bob_y=-dp(3), duration=1.6, t='in_out_sine')
+        )
+        anim.repeat = True
+        self._anim = anim
+        anim.start(self)
+
+    def _stop_bob(self):
+        Animation.cancel_all(self, 'bob_y')
+        self._anim = None
+        self.bob_y = 0.0
+
+
+class ChoclitoBanner(ButtonBehavior, BoxLayout):
+    """Bloque mascota + burbuja de diálogo adaptativa (soporta alineación izquierda o derecha)."""
+    pose = StringProperty('cool')
+    message = StringProperty('')
+    align_right = BooleanProperty(False)
+    mascot_size = NumericProperty(84)
+    inside_card = BooleanProperty(False)
+    force_visible = BooleanProperty(False)
+    visible_active = BooleanProperty(True)
+    image_source = StringProperty('')
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self._update_source()
+        self.bind(pose=self._on_pose_change)
+
+    def _on_pose_change(self, *args):
+        self._update_source()
+
+    def _update_source(self):
+        self.image_source = resolve_mascot_image(self.pose)
+
+    def on_kv_post(self, base_widget):
+        self._sync_order()
+
+    def on_align_right(self, *args):
+        self._sync_order()
+
+    def _sync_order(self):
+        mascot_holder = self.ids.get('mascot_holder')
+        bubble_box = self.ids.get('bubble_box')
+        if not mascot_holder or not bubble_box:
+            return
+        self.clear_widgets()
+        if self.align_right:
+            self.add_widget(bubble_box)
+            self.add_widget(mascot_holder)
+        else:
+            self.add_widget(mascot_holder)
+            self.add_widget(bubble_box)
+
+
+Factory.register('ChoclitoImage', cls=ChoclitoImage)
+Factory.register('ChoclitoBanner', cls=ChoclitoBanner)
 
 # Importar las clases de pantallas
 from screens.welcome_screen import WelcomeScreen
@@ -400,6 +532,75 @@ GLOBAL_KV = """
         color: app.accent_blue if app.active_tab == 'profile' else app.text_secondary
         bold: app.active_tab == 'profile'
         on_release: app.go_screen('profile', clear_history=True)
+
+<ChoclitoImage>:
+    size_hint: (None, None)
+    size: (dp(self.icon_size), dp(self.icon_size) + dp(6))
+    opacity: 1 if self.image_source else 0
+    Image:
+        source: root.image_source
+        size_hint: (None, None)
+        size: (dp(root.icon_size), dp(root.icon_size))
+        pos: (0, dp(3) + root.bob_y)
+        allow_stretch: True
+        keep_ratio: True
+
+<ChoclitoBanner>:
+    orientation: 'horizontal'
+    size_hint_y: None
+    spacing: dp(12)
+    visible_active: (root.force_visible or app.mascot_enabled) and bool(root.image_source)
+    height: max(dp(root.mascot_size) + dp(6), bubble_lbl.texture_size[1] + dp(24)) if self.visible_active else 0
+    opacity: 1 if self.visible_active else 0
+    disabled: not self.visible_active
+    on_release: app.show_choclito_tip()
+
+    AnchorLayout:
+        id: mascot_holder
+        anchor_x: 'center'
+        anchor_y: 'center'
+        size_hint: (None, 1)
+        width: dp(root.mascot_size) if root.visible_active else 0
+        ChoclitoImage:
+            pose: root.pose
+            icon_size: root.mascot_size
+
+    BoxLayout:
+        id: bubble_box
+        orientation: 'vertical'
+        size_hint_y: None
+        height: max(dp(root.mascot_size), bubble_lbl.texture_size[1] + dp(22)) if root.visible_active else 0
+        pos_hint: {'center_y': 0.5}
+        padding: [dp(14), dp(10)]
+        canvas.before:
+            Color:
+                rgba: (app.input_bg if root.inside_card else app.card_color) if root.visible_active else (0, 0, 0, 0)
+            RoundedRectangle:
+                pos: self.pos
+                size: self.size
+                radius: [dp(14)]
+            Color:
+                rgba: app.card_border if root.visible_active else (0, 0, 0, 0)
+            Line:
+                rounded_rectangle: [self.x, self.y, self.width, self.height, dp(14)]
+                width: dp(1)
+            Line:
+                points: ([self.right - dp(1), self.center_y + dp(6), self.right + dp(6), self.center_y, self.right - dp(1), self.center_y - dp(6)] if root.align_right else [self.x + dp(1), self.center_y + dp(6), self.x - dp(6), self.center_y, self.x + dp(1), self.center_y - dp(6)]) if root.visible_active else []
+                width: dp(1)
+            Color:
+                rgba: (app.input_bg if root.inside_card else app.card_color) if root.visible_active else (0, 0, 0, 0)
+            Triangle:
+                points: ([self.right + dp(5), self.center_y, self.right - dp(2), self.center_y + dp(6), self.right - dp(2), self.center_y - dp(6)] if root.align_right else [self.x - dp(5), self.center_y, self.x + dp(2), self.center_y + dp(6), self.x + dp(2), self.center_y - dp(6)]) if root.visible_active else [0, 0, 0, 0, 0, 0]
+        Label:
+            id: bubble_lbl
+            text: root.message
+            markup: True
+            font_size: '13sp'
+            line_height: 1.25
+            color: app.text_primary
+            halign: 'left'
+            valign: 'middle'
+            text_size: (self.width, None)
 """
 
 
@@ -429,6 +630,7 @@ class DataStore:
 
         # Notificaciones y configuraciones
         self.global_notifications = True
+        self.mascot_enabled = True
         self.reminders = []
         self.diary_entries = []
         self.diary_questions = [
@@ -454,6 +656,7 @@ class DataStore:
             'subjects': self.subjects,
             'schedule': self.schedule,
             'global_notifications': self.global_notifications,
+            'mascot_enabled': self.mascot_enabled,
             'reminders': self.reminders,
             'diary_entries': self.diary_entries
         }
@@ -480,6 +683,7 @@ class DataStore:
             self.subjects = data.get('subjects', [])
             self.schedule = data.get('schedule', [[], [], [], [], []])
             self.global_notifications = data.get('global_notifications', True)
+            self.mascot_enabled = data.get('mascot_enabled', True)
             self.reminders = data.get('reminders', [])
             self.diary_entries = data.get('diary_entries', [])
         except Exception as e:
@@ -565,6 +769,7 @@ class StudyMateApp(App):
     active_tab = StringProperty('home')
     current_theme = StringProperty('dark')
     is_dark = BooleanProperty(True)
+    mascot_enabled = BooleanProperty(True)
 
     # Propiedades reactivas de colores para bind en .kv
     bg_color = ColorProperty(DARK_THEME['bg_color'])
@@ -596,9 +801,62 @@ class StudyMateApp(App):
         super().__init__(**kwargs)
         self.data_store = DataStore()
         self.history_stack = []
+        self._last_tip_idx = -1
+
+    def get_mascot_source(self, pose='cool'):
+        """Retorna la ruta validada de una pose de Choclito desde img/."""
+        return resolve_mascot_image(pose)
+
+    def show_choclito_tip(self):
+        """Muestra un consejo rápido de Choclito en un toast sin repetir el inmediato anterior."""
+        if not CHOCLITO_TIPS:
+            return
+        candidates = [i for i in range(len(CHOCLITO_TIPS)) if i != self._last_tip_idx]
+        idx = random.choice(candidates) if candidates else 0
+        self._last_tip_idx = idx
+        self.show_toast(CHOCLITO_TIPS[idx])
+
+    def set_mascot_enabled(self, enabled):
+        """Activa o desactiva la visibilidad de Choclito y persiste la preferencia."""
+        enabled_bool = bool(enabled)
+        self.mascot_enabled = enabled_bool
+        if hasattr(self, 'data_store') and self.data_store:
+            self.data_store.mascot_enabled = enabled_bool
+            self.data_store.save_data()
+        self.refresh_all_screens()
+
+    def refresh_all_screens(self):
+        """Refresca el contenido dinámico de las pantallas cargadas."""
+        if not hasattr(self, 'sm') or not self.sm:
+            return
+        for screen in self.sm.screens:
+            for meth in (
+                'refresh_dashboard',
+                'refresh_subjects',
+                'refresh_detail',
+                'refresh_classes',
+                'refresh_reminders',
+                'refresh_diary',
+                'refresh_stats',
+                'refresh_progress',
+                'rebuild_grades_ui',
+                'build_step_view',
+                'refresh_view',
+            ):
+                if hasattr(screen, meth):
+                    try:
+                        getattr(screen, meth)()
+                    except Exception:
+                        pass
+            if hasattr(screen, 'calculate_results'):
+                try:
+                    screen.calculate_results(silent=True)
+                except Exception:
+                    pass
 
     def build(self):
         self.title = "StudyMate"
+        self.mascot_enabled = getattr(self.data_store, 'mascot_enabled', True)
 
         # Cargar estilos globales
         Builder.load_string(GLOBAL_KV)
@@ -709,14 +967,7 @@ class StudyMateApp(App):
             self.data_store.save_data()
 
         # Refrescar pantallas activas con contenido dinámico
-        if hasattr(self, 'sm') and self.sm:
-            for screen in self.sm.screens:
-                for meth in ('refresh_dashboard', 'refresh_subjects', 'refresh_classes', 'refresh_reminders', 'refresh_diary', 'refresh_progress', 'rebuild_grades_ui', 'refresh_view'):
-                    if hasattr(screen, meth):
-                        try:
-                            getattr(screen, meth)()
-                        except Exception:
-                            pass
+        self.refresh_all_screens()
 
     def toggle_theme(self):
         new_theme = 'light' if self.current_theme == 'dark' else 'dark'

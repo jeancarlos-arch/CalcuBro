@@ -165,7 +165,9 @@ class SubjectModal(ModalView):
 
 
 class SubjectsScreen(Screen):
-    subtitle_text = StringProperty("0 materias este semestre")
+    subtitle_text = StringProperty("0 materias registradas")
+    choclito_pose = StringProperty("read")
+    choclito_message = StringProperty("Aún no tienes materias registradas. ¡Agrega la primera y las organizamos juntos!")
 
     def on_pre_enter(self, *args):
         self.refresh_subjects()
@@ -179,6 +181,18 @@ class SubjectsScreen(Screen):
         subjects = store.subjects
         count = len(subjects)
         self.subtitle_text = f"{count} {'materia' if count == 1 else 'materias'} registradas"
+
+        # Adaptar pose y mensaje de Choclito según el estado real de las materias
+        self.choclito_pose = "read"
+        if not subjects:
+            self.choclito_message = "Aún no tienes materias registradas. ¡Agrega la primera y las organizamos juntos!"
+        else:
+            evaluated_subjs = [s for s in subjects if store.get_subject_progress(s) > 0]
+            if evaluated_subjs:
+                lowest = min(evaluated_subjs, key=lambda s: store.get_subject_avg(s))
+                self.choclito_message = f"Si quieres, repasamos [b]{lowest.get('n', 'tu materia')}[/b] juntos. ¡Un poquito cada día!"
+            else:
+                self.choclito_message = f"Ya tienes {count} {'materia' if count == 1 else 'materias'}. Entra a una para registrar tus primeras notas."
 
         container = self.ids.get('subjects_container')
         if not container:

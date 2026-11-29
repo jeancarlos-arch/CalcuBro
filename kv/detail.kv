@@ -141,26 +141,32 @@
                                 input_filter: 'float'
                                 on_text: root.on_goal_changed(self.text)
 
-                # Tarjeta Diagnóstico
+                # Tarjeta Diagnóstico con Choclito adaptativo
                 DarkCard:
+                    ChoclitoBanner:
+                        pose: root.choclito_pose
+                        message: root.choclito_message
+                        mascot_size: 80
+                        inside_card: True
+
                     Label:
-                        text: f"[color={app.green_color_hex}]{root.goal_status_text}[/color]"
+                        text: f"[color={app.green_color_hex if root.goal_is_ok else app.orange_color_hex}]{root.goal_status_text}[/color]"
                         markup: True
                         font_size: '13sp'
                         halign: 'left'
                         valign: 'middle'
                         size_hint_y: None
-                        height: '32dp'
+                        height: max(dp(24), self.texture_size[1] + dp(4))
                         text_size: self.width, None
 
                     Label:
-                        text: f"[color={app.orange_color_hex}]{root.min_status_text}[/color]"
+                        text: f"[color={app.green_color_hex if root.min_is_ok else app.orange_color_hex}]{root.min_status_text}[/color]"
                         markup: True
                         font_size: '13sp'
                         halign: 'left'
                         valign: 'middle'
                         size_hint_y: None
-                        height: '32dp'
+                        height: max(dp(24), self.texture_size[1] + dp(4))
                         text_size: self.width, None
 
                 # Contenedor dinámico de categorías
