@@ -6,7 +6,7 @@
         orientation: 'vertical'
         canvas.before:
             Color:
-                rgba: app.bg_color
+                rgba: app.screen_bg_color
             Rectangle:
                 pos: self.pos
                 size: self.size
@@ -177,6 +177,199 @@
                                     rounded_rectangle: [self.x, self.y, self.width, self.height, dp(10)]
                                     width: dp(1)
                             on_release: root.set_theme_mode('dark')
+
+                # Sección Color de Recuadros y Letra (Rueda Cromática)
+                DarkCard:
+                    spacing: dp(8)
+                    BoxLayout:
+                        size_hint_y: None
+                        height: '28dp'
+                        Label:
+                            text: "[font=MaterialIcons]\ue3b8[/font]  [b]Color de recuadros y letra[/b]"
+                            markup: True
+                            font_size: '14sp'
+                            color: app.text_primary
+                            halign: 'left'
+                            text_size: self.size
+
+                    # Vista previa compacta del color actual
+                    BoxLayout:
+                        size_hint_y: None
+                        height: '42dp'
+                        padding: [dp(12), dp(6)]
+                        spacing: dp(10)
+                        canvas.before:
+                            Color:
+                                rgba: app.primary_color
+                            RoundedRectangle:
+                                pos: self.pos
+                                size: self.size
+                                radius: [dp(10)]
+
+                        Label:
+                            text: "[font=MaterialIcons]\ue878[/font]"
+                            markup: True
+                            font_size: '20sp'
+                            color: app.primary_text
+                            size_hint_x: None
+                            width: '24dp'
+
+                        Label:
+                            text: "[b]Vista previa[/b]  ·  Así se ven tus colores"
+                            markup: True
+                            font_size: '13sp'
+                            color: app.primary_text
+                            halign: 'left'
+                            valign: 'middle'
+                            text_size: self.size
+
+                    # Botones que abren la rueda cromática circular
+                    BoxLayout:
+                        size_hint_y: None
+                        height: '38dp'
+                        spacing: dp(8)
+
+                        Button:
+                            text: "[font=MaterialIcons]\ue3b8[/font]  Recuadro"
+                            markup: True
+                            font_size: '13sp'
+                            bold: True
+                            background_normal: ''
+                            background_down: ''
+                            background_color: (0, 0, 0, 0)
+                            color: app.primary_text
+                            canvas.before:
+                                Color:
+                                    rgba: app.primary_color
+                                RoundedRectangle:
+                                    pos: self.pos
+                                    size: self.size
+                                    radius: [dp(10)]
+                            on_release: root.open_box_color_wheel()
+
+                        Button:
+                            text: "[font=MaterialIcons]\ue3c9[/font]  Letra"
+                            markup: True
+                            font_size: '13sp'
+                            bold: True
+                            background_normal: ''
+                            background_down: ''
+                            background_color: (0, 0, 0, 0)
+                            color: app.text_primary
+                            canvas.before:
+                                Color:
+                                    rgba: app.card_color
+                                RoundedRectangle:
+                                    pos: self.pos
+                                    size: self.size
+                                    radius: [dp(10)]
+                                Color:
+                                    rgba: app.card_border
+                                Line:
+                                    rounded_rectangle: [self.x, self.y, self.width, self.height, dp(10)]
+                                    width: dp(1)
+                            on_release: root.open_text_color_wheel()
+
+                        Button:
+                            text: "Restablecer"
+                            font_size: '11sp'
+                            size_hint_x: 0.5
+                            background_normal: ''
+                            background_down: ''
+                            background_color: (0, 0, 0, 0)
+                            color: app.text_secondary
+                            canvas.before:
+                                Color:
+                                    rgba: app.btn_pressed
+                                RoundedRectangle:
+                                    pos: self.pos
+                                    size: self.size
+                                    radius: [dp(10)]
+                            on_release: root.reset_colors()
+
+                # Sección Imagen de Fondo (Galería)
+                DarkCard:
+                    spacing: dp(8)
+                    BoxLayout:
+                        size_hint_y: None
+                        height: '28dp'
+                        Label:
+                            text: "[font=MaterialIcons]\ue3f4[/font]  [b]Imagen de fondo[/b]"
+                            markup: True
+                            font_size: '14sp'
+                            color: app.text_primary
+                            halign: 'left'
+                            text_size: self.size
+
+                    Label:
+                        text: "Personaliza el fondo de la app con una foto de tu galería." if not app.bg_image else "Fondo personalizado activo."
+                        font_size: '12sp'
+                        color: app.text_secondary
+                        halign: 'left'
+                        size_hint_y: None
+                        height: '20dp'
+                        text_size: self.size
+
+                    BoxLayout:
+                        size_hint_y: None
+                        height: '38dp'
+                        spacing: dp(8)
+
+                        Button:
+                            text: "[font=MaterialIcons]\ue3f4[/font]  Elegir imagen"
+                            markup: True
+                            font_size: '13sp'
+                            bold: True
+                            background_normal: ''
+                            background_down: ''
+                            background_color: (0, 0, 0, 0)
+                            color: app.primary_text
+                            canvas.before:
+                                Color:
+                                    rgba: app.primary_color
+                                RoundedRectangle:
+                                    pos: self.pos
+                                    size: self.size
+                                    radius: [dp(10)]
+                            on_release: root.open_bg_image_picker()
+
+                        Button:
+                            text: "Quitar fondo"
+                            font_size: '12sp'
+                            size_hint_x: 0.5
+                            background_normal: ''
+                            background_down: ''
+                            background_color: (0, 0, 0, 0)
+                            color: app.text_secondary
+                            canvas.before:
+                                Color:
+                                    rgba: app.btn_pressed
+                                RoundedRectangle:
+                                    pos: self.pos
+                                    size: self.size
+                                    radius: [dp(10)]
+                            on_release: root.clear_bg_image()
+
+                    BoxLayout:
+                        size_hint_y: None
+                        height: '28dp' if app.bg_image else '0dp'
+                        opacity: 1 if app.bg_image else 0
+                        disabled: not bool(app.bg_image)
+                        spacing: dp(8)
+                        Label:
+                            text: "Filtro de lectura:"
+                            font_size: '12sp'
+                            color: app.text_secondary
+                            size_hint_x: None
+                            width: dp(100)
+                            halign: 'left'
+                            text_size: self.size
+                        Slider:
+                            min: 0.15
+                            max: 0.90
+                            step: 0.02
+                            value: app.bg_overlay_alpha
+                            on_value: root.on_bg_overlay_change(self.value)
 
                 # Ajuste de Notificaciones
                 DarkCard:

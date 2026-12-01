@@ -2,6 +2,7 @@ import datetime
 from kivy.uix.screenmanager import Screen
 from kivy.properties import StringProperty, NumericProperty
 from kivy.app import App
+from screens.schedule_screen import classify_day_classes
 
 
 class HomeScreen(Screen):
@@ -34,13 +35,21 @@ class HomeScreen(Screen):
 
         store = app.data_store
 
-        # 1. Datos del estudiante
+        # 1. Datos del estudiante y saludo según la hora
+        now = datetime.datetime.now()
+        if 5 <= now.hour < 12:
+            saludo = "Buenos días"
+        elif 12 <= now.hour < 19:
+            saludo = "Buenas tardes"
+        else:
+            saludo = "Buenas noches"
+
         raw_name = store.student_name.strip() if store.student_name else ""
         if raw_name:
             first_name = raw_name.split()[0]
-            self.greeting_text = f"Buenos días, {first_name}"
+            self.greeting_text = f"{saludo}, {first_name}"
         else:
-            self.greeting_text = "Buenos días"
+            self.greeting_text = saludo
 
         career = store.student_career.strip() if store.student_career else ""
         semester = store.student_semester.strip() if store.student_semester else ""
@@ -51,24 +60,46 @@ class HomeScreen(Screen):
         else:
             self.student_subtitle = ""
 
-        # 2. Horario del día actual
-        weekday = datetime.date.today().weekday()
+        # 2. Horario inteligente del día actual
+        weekday = now.weekday()
         day_idx = min(weekday, 4)  # 0 a 4 (Lunes a Viernes)
         day_names = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes"]
         today_name = day_names[day_idx] if weekday < 5 else "Fin de semana"
 
         if weekday < 5 and day_idx < len(store.schedule) and store.schedule[day_idx]:
             classes = store.schedule[day_idx]
-            first_c = classes[0]
-            self.active_class_name = first_c.get('n', 'Clase')
-            self.active_class_room = f"Aula: {first_c.get('a', 'Por definir')}"
-            self.active_class_time = f"{today_name} · {first_c.get('h', '')}"
+            statuses, active_idx, next_idx = classify_day_classes(classes, now.hour * 60 + now.minute)
 
-            if len(classes) > 1:
-                next_c = classes[1]
-                self.next_class_info = f"Siguiente: {next_c.get('n', '')} · {next_c.get('h', '')}"
+            if active_idx is not None:
+                active_c = classes[active_idx]
+                st = statuses.get(active_idx, 'unknown')
+                badge = "EN CURSO" if st == 'ongoing' else ("PRÓXIMA" if st == 'next' else "")
+                time_label = f"{today_name} · {badge} · {active_c.get('h', '')}" if badge else f"{today_name} · {active_c.get('h', '')}"
+
+                self.active_class_name = active_c.get('n', 'Clase')
+                self.active_class_room = f"Aula: {active_c.get('a', 'Por definir')}"
+                self.active_class_time = time_label
+
+                if next_idx is not None:
+                    next_c = classes[next_idx]
+                    prefix = "Siguiente" if st == 'ongoing' else "Después"
+                    self.next_class_info = f"{prefix}: {next_c.get('n', '')} · {next_c.get('h', '')}"
+                else:
+                    self.next_class_info = "Última clase del día" if st == 'ongoing' else "Única clase pendiente hoy"
             else:
-                self.next_class_info = "Única clase del día"
+                self.active_class_time = f"{today_name} · Clases completadas"
+                self.active_class_name = "¡Terminaste tus clases de hoy!"
+                # Buscar primera clase del siguiente día hábil
+                next_day_info = None
+                for offset in range(1, 6):
+                    cand_idx = (day_idx + offset) % 5
+                    if cand_idx < len(store.schedule) and store.schedule[cand_idx]:
+                        first_next = store.schedule[cand_idx][0]
+                        label_day = "Mañana" if (day_idx + 1 < 5 and offset == 1) else day_names[cand_idx]
+                        next_day_info = f"{label_day}: {first_next.get('n', '')} · {first_next.get('h', '')}"
+                        break
+                self.active_class_room = next_day_info or "Descansa o revisa tus pendientes"
+                self.next_class_info = "Toca para ver tu horario semanal"
         else:
             self.active_class_name = "Sin clases programadas para hoy"
             self.active_class_room = "Toca para ver o agregar clases en tu horario"

@@ -1,4 +1,5 @@
 import datetime
+import re
 from kivy.uix.screenmanager import Screen
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
@@ -8,6 +9,91 @@ from kivy.uix.modalview import ModalView
 from kivy.uix.spinner import Spinner
 from kivy.properties import StringProperty, NumericProperty, BooleanProperty
 from kivy.app import App
+
+
+def parse_time_range(time_str):
+    """Extrae (start_minutes, end_minutes) desde un texto como '08:00 – 10:00'."""
+    if not time_str:
+        return None
+    matches = re.findall(r'(\d{1,2}):(\d{2})', str(time_str))
+    if not matches:
+        return None
+    try:
+        sh, sm = int(matches[0][0]), int(matches[0][1])
+        if not (0 <= sh <= 23 and 0 <= sm <= 59):
+            return None
+        start_min = sh * 60 + sm
+        if len(matches) >= 2:
+            eh, em = int(matches[1][0]), int(matches[1][1])
+            if not (0 <= eh <= 23 and 0 <= em <= 59):
+                return None
+            end_min = eh * 60 + em
+        else:
+            end_min = start_min + 60
+        if end_min <= start_min:
+            end_min = start_min + 60
+        return (start_min, end_min)
+    except ValueError:
+        return None
+
+
+def classify_day_classes(classes, now_minutes=None):
+    """Clasifica las clases del día según la hora actual.
+
+    Retorna (statuses, active_idx, next_idx), donde:
+    - statuses: dict {idx: 'ongoing' | 'next' | 'finished' | 'unknown'}
+    - active_idx: índice de la clase en curso o la próxima por iniciar (o None si ya terminaron)
+    - next_idx: índice de la clase inmediatamente posterior a active_idx (o None)
+    """
+    if now_minutes is None:
+        now = datetime.datetime.now()
+        now_minutes = now.hour * 60 + now.minute
+
+    statuses = {}
+    parsed = []
+    for idx, cls in enumerate(classes):
+        rng = parse_time_range(cls.get('h', ''))
+        parsed.append((idx, rng))
+        statuses[idx] = 'unknown'
+
+    ongoing_indices = []
+    upcoming_items = []
+    for idx, rng in parsed:
+        if rng is None:
+            continue
+        start_m, end_m = rng
+        if start_m <= now_minutes < end_m:
+            statuses[idx] = 'ongoing'
+            ongoing_indices.append((start_m, idx))
+        elif now_minutes < start_m:
+            upcoming_items.append((start_m, idx))
+        else:
+            statuses[idx] = 'finished'
+
+    upcoming_items.sort(key=lambda item: item[0])
+    ongoing_indices.sort(key=lambda item: item[0])
+
+    if upcoming_items:
+        first_up_idx = upcoming_items[0][1]
+        statuses[first_up_idx] = 'next'
+
+    if ongoing_indices:
+        active_idx = ongoing_indices[0][1]
+        next_idx = upcoming_items[0][1] if upcoming_items else None
+    elif upcoming_items:
+        active_idx = upcoming_items[0][1]
+        next_idx = upcoming_items[1][1] if len(upcoming_items) > 1 else None
+    else:
+        # Si ninguna clase tiene horario parseable, caer al primero como fallback
+        has_any_parsed = any(rng is not None for _, rng in parsed)
+        if not has_any_parsed and classes:
+            active_idx = 0
+            next_idx = 1 if len(classes) > 1 else None
+        else:
+            active_idx = None
+            next_idx = None
+
+    return statuses, active_idx, next_idx
 
 
 def make_rounded_btn(text, bg_color, text_color=None, height='44dp', bold=True):
@@ -80,13 +166,13 @@ class ClassModal(ModalView):
         subject_names = [s.get('n', '') for s in store.subjects if s.get('n')] if store else []
         if subject_names:
             root.add_widget(Label(text="Seleccionar de tus materias:", size_hint_y=None, height='18dp', halign='left', color=text_s))
-            default_sp = class_data.get('n', '') if class_data.get('n') in subject_names else subject_names[0]
+            default_sp = class_data.get('n', '') if class_data.get('n') in subject_names else "Elegir de tus materias..."
             self.sp_subject = Spinner(text=default_sp, values=subject_names, size_hint_y=None, height='38dp', background_color=card_bg, color=text_p)
-            self.sp_subject.bind(text=lambda inst, val: setattr(self.txt_name, 'text', val))
+            self.sp_subject.bind(text=lambda inst, val: setattr(self.txt_name, 'text', val) if val in subject_names else None)
             root.add_widget(self.sp_subject)
 
         root.add_widget(Label(text="Nombre de la materia *", size_hint_y=None, height='18dp', halign='left', color=text_s))
-        init_name = str(class_data.get('n', '')) or (subject_names[0] if subject_names else '')
+        init_name = str(class_data.get('n', ''))
         self.txt_name = TextInput(
             text=init_name,
             hint_text="Ej: Programación II",
@@ -264,14 +350,20 @@ class ScheduleScreen(Screen):
             return
 
         is_today = (self.week_offset == 0 and self.current_day_idx == datetime.date.today().weekday())
+        statuses, _, _ = classify_day_classes(classes) if is_today else ({}, None, None)
+        subject_map = {s.get('n', '').strip().lower(): s.get('n', '') for s in store.subjects if s.get('n')}
+        sec_hex = app.text_secondary_hex
 
         for idx, c in enumerate(classes):
             tag_text = ""
             if is_today:
-                if idx == 0:
+                st = statuses.get(idx, 'unknown')
+                if st == 'ongoing':
                     tag_text = f" [color={green_hex}]· En curso[/color]"
-                elif idx == 1:
+                elif st == 'next':
                     tag_text = f" [color={blue_hex}]· Próxima[/color]"
+                elif st == 'finished':
+                    tag_text = f" [color={sec_hex}]· Finalizada[/color]"
 
             card = BoxLayout(orientation='vertical', size_hint_y=None, height='86dp', padding=[14, 10], spacing=4)
             with card.canvas.before:
@@ -312,7 +404,43 @@ class ScheduleScreen(Screen):
             btn_click.bind(on_release=lambda x, i=idx: self.open_class_modal(i))
             rl.add_widget(card)
             rl.add_widget(btn_click)
+
+            matched_subj = subject_map.get(c.get('n', '').strip().lower())
+            if matched_subj:
+                from kivy.metrics import dp
+                btn_notes = Button(
+                    text="[font=MaterialIcons]\ue873[/font] Notas",
+                    markup=True,
+                    font_size='11sp',
+                    bold=True,
+                    size_hint=(None, None),
+                    size=(dp(72), dp(26)),
+                    pos_hint={'right': 0.97, 'top': 0.90},
+                    background_normal='',
+                    background_down='',
+                    background_color=(0, 0, 0, 0),
+                    color=accent_b
+                )
+                with btn_notes.canvas.before:
+                    from kivy.graphics import Color, RoundedRectangle, Line
+                    Color(*app.btn_pressed)
+                    rn = RoundedRectangle(pos=btn_notes.pos, size=btn_notes.size, radius=[dp(8)])
+                    Color(*card_border)
+                    ln = Line(rounded_rectangle=[btn_notes.x, btn_notes.y, btn_notes.width, btn_notes.height, dp(8)], width=1)
+                    btn_notes.bind(
+                        pos=lambda obj, val, r=rn, l=ln: (setattr(r, 'pos', val), setattr(l, 'rounded_rectangle', [obj.x, obj.y, obj.width, obj.height, dp(8)])),
+                        size=lambda obj, val, r=rn, l=ln: (setattr(r, 'size', val), setattr(l, 'rounded_rectangle', [obj.x, obj.y, obj.width, obj.height, dp(8)]))
+                    )
+                btn_notes.bind(on_release=lambda x, sname=matched_subj: self.open_subject_detail(sname))
+                rl.add_widget(btn_notes)
+
             container.add_widget(rl)
+
+    def open_subject_detail(self, subject_name):
+        app = App.get_running_app()
+        if app and hasattr(app, 'data_store'):
+            app.data_store.active_subject = subject_name
+            app.go_screen('detail')
 
     def open_class_modal(self, class_index=-1):
         modal = ClassModal(
