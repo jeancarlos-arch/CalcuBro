@@ -3,14 +3,18 @@ venv/
 env/
 ENV/
 
-# Caché de Python
+# CachÃƒÆ’Ã‚Â© de Python
 __pycache__/
 *.py[cod]
 *$py.class
-
-# Configuración de VS Code
+# ConfiguraciÃƒÆ’Ã‚Â³n de VS Code
 .vscode/
-
-# Archivos de compilación de Kivy / Buildozer (si aplica más adelante)
+# Archivos de compilaciÃƒÆ’Ã‚Â³n de Kivy / Buildozer (si aplica mÃƒÆ’Ã‚Â¡s adelante)
 bin/
 *.spec
+# Datos locales
+calcubro_data.json
+studymate_data.json
+.venv/
+.env
+*.pyc
