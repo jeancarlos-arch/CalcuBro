@@ -40,8 +40,15 @@
                     halign: 'left'
                     valign: 'top'
                     size_hint_y: None
-                    height: '20dp'
+                    height: '20dp' if root.student_subtitle else '0dp'
+                    opacity: 1 if root.student_subtitle else 0
                     text_size: self.size
+
+                # Bloque Choclito dinámico + burbuja adaptativa (colapsable si se oculta en Perfil)
+                ChoclitoBanner:
+                    pose: root.choclito_pose
+                    message: root.choclito_bubble_text
+                    mascot_size: 84
 
                 # Tarjeta 1: Clases de Hoy (Enlace a Horario)
                 RelativeLayout:
