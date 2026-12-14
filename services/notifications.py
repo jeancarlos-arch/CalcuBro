@@ -85,8 +85,10 @@ def collect_due_notifications(
     notified_keys,
     now=None,
     class_lead_minutes=CLASS_REMINDER_LEAD_MINUTES,
+    include_keys=False,
+    commit_keys=True,
 ):
-    """Retorna una lista de (title, message) para recordatorios y clases próximas sin duplicar avisos."""
+    """Retorna alertas pendientes de recordatorios y clases próximas sin duplicar avisos."""
     if not global_notifications:
         return []
 
@@ -106,10 +108,11 @@ def collect_due_notifications(
             title = item.get('t', 'Actividad')
             key = ('rem', title, target_dt.strftime("%Y-%m-%d %H:%M"))
             if key not in notified_keys:
-                notified_keys.add(key)
+                if commit_keys:
+                    notified_keys.add(key)
                 rem_min = max(0, int((target_dt - now).total_seconds() // 60))
                 msg = f"Recordatorio: {title} (en {rem_min} min)" if rem_min > 0 else f"Recordatorio ahora: {title}"
-                alerts.append(("Recordatorio StudyMate", msg))
+                alerts.append((key, "Recordatorio StudyMate", msg) if include_keys else ("Recordatorio StudyMate", msg))
 
     # 2. Revisar clases próximas de hoy (solo si el interruptor de clases está activo)
     if class_notifications:
@@ -126,18 +129,87 @@ def collect_due_notifications(
                     cls_name = cls.get('n', 'Clase')
                     key = ('cls', cls_name, class_dt.strftime("%Y-%m-%d %H:%M"))
                     if key not in notified_keys:
-                        notified_keys.add(key)
+                        if commit_keys:
+                            notified_keys.add(key)
                         rem_min = max(0, int((class_dt - now).total_seconds() // 60))
                         room = cls.get('a', '')
                         room_txt = f" · {room}" if room else ""
                         msg = f"Clase próxima: {cls_name} en {rem_min} min{room_txt}"
-                        alerts.append(("Clase próxima", msg))
+                        alerts.append((key, "Clase próxima", msg) if include_keys else ("Clase próxima", msg))
 
     return alerts
 
 
+def _send_android_native_notification(title, message):
+    """Envía notificación nativa en Android 12+ usando NotificationChannel y FLAG_IMMUTABLE."""
+    try:
+        from jnius import autoclass
+        try:
+            context = autoclass('org.kivy.android.PythonService').mService
+            if context is None:
+                raise AttributeError("mService is None")
+        except Exception:
+            context = autoclass('org.kivy.android.PythonActivity').mActivity
+
+        app_ctx = context.getApplicationContext()
+        version = autoclass('android.os.Build$VERSION')
+        NotificationBuilder = autoclass('android.app.Notification$Builder')
+        NotificationManager = autoclass('android.app.NotificationManager')
+        PendingIntent = autoclass('android.app.PendingIntent')
+        Intent = autoclass('android.content.Intent')
+        JavaString = autoclass('java.lang.String')
+
+        channel_id = 'studymate_alerts_channel'
+        nm = app_ctx.getSystemService(app_ctx.NOTIFICATION_SERVICE)
+        if version.SDK_INT >= 26:
+            NotificationChannel = autoclass('android.app.NotificationChannel')
+            channel = NotificationChannel(
+                JavaString(channel_id),
+                JavaString('Recordatorios y Clases'),
+                NotificationManager.IMPORTANCE_HIGH,
+            )
+            nm.createNotificationChannel(channel)
+            builder = NotificationBuilder(app_ctx, JavaString(channel_id))
+        else:
+            builder = NotificationBuilder(app_ctx)
+
+        launch_intent = app_ctx.getPackageManager().getLaunchIntentForPackage(app_ctx.getPackageName())
+        if launch_intent is not None:
+            flags = getattr(PendingIntent, 'FLAG_UPDATE_CURRENT', 134217728)
+            if version.SDK_INT >= 23:
+                flags |= getattr(PendingIntent, 'FLAG_IMMUTABLE', 67108864)
+            pending_intent = PendingIntent.getActivity(app_ctx, 0, launch_intent, flags)
+            builder.setContentIntent(pending_intent)
+
+        icon_id = app_ctx.getApplicationInfo().icon
+        builder.setContentTitle(JavaString(str(title)))
+        builder.setContentText(JavaString(str(message)))
+        builder.setSmallIcon(icon_id)
+        builder.setAutoCancel(True)
+
+        notif_id = abs(hash((title, message))) % 100000 + 200
+        nm.notify(notif_id, builder.build())
+        return True
+    except Exception as exc:
+        print(f"[Notifications] Error en notificación nativa Android: {exc}")
+        return False
+
+
+def _is_android():
+    if 'ANDROID_ARGUMENT' in os.environ or 'PYTHON_SERVICE_ARGUMENT' in os.environ:
+        return True
+    try:
+        from kivy.utils import platform
+        return platform == 'android'
+    except Exception:
+        return False
+
+
 def send_native_notification(title, message):
-    """Envía una notificación nativa usando plyer si está disponible."""
+    """Envía una notificación nativa usando API Android (en celular) o plyer (en escritorio)."""
+    if _is_android():
+        return _send_android_native_notification(title, message)
+
     try:
         from plyer import notification
         notification.notify(
@@ -147,7 +219,8 @@ def send_native_notification(title, message):
             timeout=6,
         )
         return True
-    except Exception:
+    except Exception as exc:
+        print(f"[Notifications] Error en plyer: {exc}")
         return False
 
 

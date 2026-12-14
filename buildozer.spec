@@ -44,7 +44,7 @@ android.minapi = 24
 android.archs = arm64-v8a,armeabi-v7a
 
 # (list) List of service to declare (Name:entrypoint.py[:sticky])
-services = StudyMateNotifier:service/main.py:sticky
+services = StudyMateNotifier:service/main.py:foreground:sticky:foregroundServiceType=dataSync
 
 # (bool) Accept SDK license agreements automatically
 android.accept_sdk_license = True

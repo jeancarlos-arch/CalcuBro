@@ -280,20 +280,23 @@ def _guess_mime(image_path):
 
 
 def _prepare_image_bytes(image_path, max_bytes=950_000):
-    """Devuelve (bytes, mime_type) reduciendo la imagen si supera ~950 KB para cumplir el límite gratuito de OCR."""
+    """Corrige orientación EXIF y reduce la imagen si supera ~950 KB para el OCR gratuito."""
     mime = _guess_mime(image_path)
     with open(image_path, 'rb') as f:
         raw_bytes = f.read()
 
-    if len(raw_bytes) <= max_bytes:
-        return raw_bytes, mime
-
     try:
-        from PIL import Image as PILImage
+        from PIL import Image as PILImage, ImageOps
         img = PILImage.open(io.BytesIO(raw_bytes))
-        if img.mode not in ('RGB', 'L'):
-            img = img.convert('RGB')
-        elif img.mode == 'L':
+        orientation = img.getexif().get(274, 1)
+        needs_transpose = (orientation != 1)
+        if not needs_transpose and len(raw_bytes) <= max_bytes:
+            return raw_bytes, mime
+
+        if needs_transpose:
+            img = ImageOps.exif_transpose(img)
+
+        if img.mode != 'RGB':
             img = img.convert('RGB')
 
         for max_dim in (1800, 1280):

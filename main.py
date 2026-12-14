@@ -1144,21 +1144,11 @@ class StudyMateApp(App):
             self.go_screen('home', clear_history=True, direction=direction)
 
     def check_due_notifications(self, dt=0, now=None):
-        """Revisa recordatorios activos y próximas clases del día para disparar avisos."""
+        """Revisa recordatorios activos y próximas clases del día para disparar avisos en la app."""
         if not hasattr(self, 'data_store') or not self.data_store:
             return
 
-        from services.notifications import (
-            collect_due_notifications,
-            get_notified_log_path,
-            load_notified_keys,
-            save_notified_keys,
-        )
-
-        log_path = get_notified_log_path(self.data_store.DATA_FILE)
-        shared_keys = load_notified_keys(log_path)
-        self._notified_keys.update(shared_keys)
-        before_count = len(self._notified_keys)
+        from services.notifications import collect_due_notifications
 
         alerts = collect_due_notifications(
             global_notifications=self.data_store.global_notifications,
@@ -1168,19 +1158,18 @@ class StudyMateApp(App):
             notified_keys=self._notified_keys,
             now=now,
         )
-        if len(self._notified_keys) != before_count:
-            save_notified_keys(log_path, self._notified_keys)
-
         for title, msg in alerts:
             self.trigger_notification_alert(title, msg)
 
     def trigger_notification_alert(self, title, message):
-        """Muestra el aviso dentro de la app e intenta enviar notificación nativa si plyer está disponible."""
+        """Muestra el aviso dentro de la app; en Android la notificación nativa la envía el servicio."""
+        from kivy.utils import platform
         from services.notifications import send_native_notification
 
         if hasattr(self, 'toast_label'):
             self.show_toast(message, duration=4.5)
-        send_native_notification(title, message)
+        if platform != 'android':
+            send_native_notification(title, message)
 
     def show_toast(self, message, duration=1.8):
         self.toast_label.text = message

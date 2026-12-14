@@ -66,7 +66,8 @@ def start_android_foreground_service():
         builder.setOngoing(True)
         service.startForeground(101, builder.build())
         return True
-    except Exception:
+    except Exception as exc:
+        print(f"[StudyMateNotifier] Error startForeground: {exc}")
         return False
 
 
@@ -92,12 +93,14 @@ def run_service_loop(poll_interval=30):
                     reminders=data.get('reminders', []),
                     schedule=data.get('schedule', [[], [], [], [], []]),
                     notified_keys=notified_keys,
+                    include_keys=True,
+                    commit_keys=False,
                 )
+                for key, title, msg in alerts:
+                    if send_native_notification(title, msg):
+                        notified_keys.add(key)
                 if len(notified_keys) != before_count:
                     save_notified_keys(log_path, notified_keys, today_str=today_str)
-
-                for title, msg in alerts:
-                    send_native_notification(title, msg)
         except Exception as exc:
             print(f"[StudyMateNotifier] Error en ciclo de servicio: {exc}")
 
