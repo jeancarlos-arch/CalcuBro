@@ -9,49 +9,7 @@ from kivy.uix.textinput import TextInput
 from kivy.uix.modalview import ModalView
 from kivy.app import App
 from kivy.properties import BooleanProperty
-
-
-def parse_reminder_datetime(desc_str, now=None):
-    """Interpreta fecha y hora desde textos como 'Hoy · 20:00', 'Mañana · 09:30', 'Lun · 14:00' o '30/11 · 18:00'."""
-    if not desc_str:
-        return None
-    if now is None:
-        now = datetime.datetime.now()
-
-    time_match = re.search(r'(\d{1,2}):(\d{2})', str(desc_str))
-    if not time_match:
-        return None
-    hour, minute = int(time_match.group(1)), int(time_match.group(2))
-    if not (0 <= hour <= 23 and 0 <= minute <= 59):
-        return None
-
-    low = str(desc_str).lower()
-    target_date = now.date()
-
-    if 'mañana' in low or 'manana' in low:
-        target_date = now.date() + datetime.timedelta(days=1)
-    elif 'hoy' in low:
-        target_date = now.date()
-    else:
-        date_match = re.search(r'(\d{1,2})/(\d{1,2})', low)
-        if date_match:
-            day, month = int(date_match.group(1)), int(date_match.group(2))
-            try:
-                target_date = datetime.date(now.year, month, day)
-            except ValueError:
-                return None
-        else:
-            weekdays = {
-                'lun': 0, 'mar': 1, 'mié': 2, 'mie': 2,
-                'jue': 3, 'vie': 4, 'sáb': 5, 'sab': 5, 'dom': 6
-            }
-            for token, wd in weekdays.items():
-                if token in low:
-                    delta = (wd - now.weekday()) % 7
-                    target_date = now.date() + datetime.timedelta(days=delta)
-                    break
-
-    return datetime.datetime(target_date.year, target_date.month, target_date.day, hour, minute)
+from services.notifications import parse_reminder_datetime
 
 
 def make_rounded_btn(text, bg_color, text_color=None, height='44dp', bold=True):

@@ -243,7 +243,7 @@
                             active: root.class_reminder_active
                             size_hint: (None, None)
                             size: ('52dp', '28dp')
-                            on_active: root.toggle_reminder()
+                            on_active: root.toggle_reminder(self.active)
 
                     Label:
                         text: "Te avisaremos 30 minutos antes de cada clase." if root.class_reminder_active else "Notificaciones de clase desactivadas."

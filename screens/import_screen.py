@@ -1,22 +1,34 @@
+import os
+import threading
 from kivy.uix.screenmanager import Screen
 from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.image import Image
 from kivy.uix.label import Label
 from kivy.uix.button import Button
 from kivy.uix.textinput import TextInput
 from kivy.uix.spinner import Spinner
 from kivy.properties import NumericProperty, StringProperty
 from kivy.clock import Clock
+from kivy.utils import platform
 from kivy.app import App
+from services.schedule_ocr import extract_schedule_from_image
 
 
 class ImportScreen(Screen):
     current_step = NumericProperty(0)  # 0, 1, 2, 3
     step_subtitle = StringProperty("Paso 1 de 4")
 
-    # Datos reconocidos
+    # Imagen elegida y datos reconocidos
+    selected_image_path = StringProperty("")
+    raw_ocr_text = StringProperty("")
+    ocr_error_message = StringProperty("")
     recognized_classes = []
 
     def on_pre_enter(self, *args):
+        self.selected_image_path = ""
+        self.raw_ocr_text = ""
+        self.ocr_error_message = ""
+        self.recognized_classes = []
         self.set_step(0)
 
     def set_step(self, step):
@@ -55,7 +67,7 @@ class ImportScreen(Screen):
                 l1 = Line(rounded_rectangle=[btn_gal.x, btn_gal.y, btn_gal.width, btn_gal.height, 12], width=1)
                 btn_gal.bind(pos=lambda obj, val, r=r1, l=l1: (setattr(r, 'pos', val), setattr(l, 'rounded_rectangle', [obj.x, obj.y, obj.width, obj.height, 12])),
                              size=lambda obj, val, r=r1, l=l1: (setattr(r, 'size', val), setattr(l, 'rounded_rectangle', [obj.x, obj.y, obj.width, obj.height, 12])))
-            btn_gal.bind(on_release=lambda x: self.set_step(1))
+            btn_gal.bind(on_release=lambda x: self.pick_from_gallery())
 
             btn_cam = Button(text="[font=MaterialIcons][/font]   Tomar una fotografía", markup=True,
                              size_hint_y=None, height='54dp',
@@ -69,7 +81,7 @@ class ImportScreen(Screen):
                 l2 = Line(rounded_rectangle=[btn_cam.x, btn_cam.y, btn_cam.width, btn_cam.height, 12], width=1)
                 btn_cam.bind(pos=lambda obj, val, r=r2, l=l2: (setattr(r, 'pos', val), setattr(l, 'rounded_rectangle', [obj.x, obj.y, obj.width, obj.height, 12])),
                              size=lambda obj, val, r=r2, l=l2: (setattr(r, 'size', val), setattr(l, 'rounded_rectangle', [obj.x, obj.y, obj.width, obj.height, 12])))
-            btn_cam.bind(on_release=lambda x: self.set_step(1))
+            btn_cam.bind(on_release=lambda x: self.take_photo())
 
             lbl_tip = Label(text="Consejo: una foto nítida y de frente mejora el reconocimiento.",
                             color=text_s, font_size='12sp', size_hint_y=None, height='30dp')
@@ -79,8 +91,8 @@ class ImportScreen(Screen):
             container.add_widget(lbl_tip)
 
         elif self.current_step == 1:
-            # Paso 1: Previsualización
-            preview_card = BoxLayout(orientation='vertical', size_hint_y=None, height='170dp', padding=12, spacing=6)
+            # Paso 1: Previsualización de la imagen real seleccionada
+            preview_card = BoxLayout(orientation='vertical', size_hint_y=None, height='240dp', padding=12, spacing=8)
             with preview_card.canvas.before:
                 from kivy.graphics import Color, RoundedRectangle, Line
                 Color(*card_bg)
@@ -90,18 +102,12 @@ class ImportScreen(Screen):
                 preview_card.bind(pos=lambda obj, val, r=r_c, l=l_c: (setattr(r, 'pos', val), setattr(l, 'rounded_rectangle', [obj.x, obj.y, obj.width, obj.height, 12])),
                                  size=lambda obj, val, r=r_c, l=l_c: (setattr(r, 'size', val), setattr(l, 'rounded_rectangle', [obj.x, obj.y, obj.width, obj.height, 12])))
 
-            lbl_pv = Label(text="Vista previa · horario_clases.jpg", color=text_s,
+            img_name = os.path.basename(self.selected_image_path) if self.selected_image_path else "Sin imagen"
+            lbl_pv = Label(text=f"Vista previa · {img_name}", color=text_s,
                            font_size='12sp', size_hint_y=None, height='20dp', halign='left')
             lbl_pv.bind(size=lbl_pv.setter('text_size'))
 
-            sample_text = ("Viernes\n08:00 – 10:00 Cálculo Diferencial · B-204\n"
-                           "10:30 – 12:30 Programación II · Lab 8\n"
-                           "Miércoles\n10:30 – 12:00 Ética Profesional · A-205")
-            lbl_body = Label(text=sample_text, color=text_p, font_size='12sp',
-                             halign='left', valign='top')
-            lbl_body.bind(size=lbl_body.setter('text_size'))
-
-            body_box = BoxLayout(padding=8)
+            body_box = BoxLayout(padding=6)
             with body_box.canvas.before:
                 from kivy.graphics import Color as BColor, RoundedRectangle as BRect, Line as BLine
                 BColor(*input_bg)
@@ -110,7 +116,11 @@ class ImportScreen(Screen):
                 b_l = BLine(rounded_rectangle=[body_box.x, body_box.y, body_box.width, body_box.height, 8], width=1)
                 body_box.bind(pos=lambda obj, val, r=b_r, l=b_l: (setattr(r, 'pos', val), setattr(l, 'rounded_rectangle', [obj.x, obj.y, obj.width, obj.height, 8])),
                               size=lambda obj, val, r=b_r, l=b_l: (setattr(r, 'size', val), setattr(l, 'rounded_rectangle', [obj.x, obj.y, obj.width, obj.height, 8])))
-            body_box.add_widget(lbl_body)
+            if self.selected_image_path and os.path.exists(self.selected_image_path):
+                body_box.add_widget(Image(source=self.selected_image_path, allow_stretch=True, keep_ratio=True))
+            else:
+                lbl_body = Label(text="Selecciona una imagen válida para continuar.", color=text_p, font_size='12sp')
+                body_box.add_widget(lbl_body)
 
             preview_card.add_widget(lbl_pv)
             preview_card.add_widget(body_box)
@@ -126,8 +136,22 @@ class ImportScreen(Screen):
                              size=lambda obj, val, r=r_o: setattr(r, 'size', val))
             btn_ocr.bind(on_release=lambda x: self.start_ocr())
 
+            btn_change = Button(text="Elegir otra imagen", size_hint_y=None, height='40dp',
+                                background_normal='', background_color=card_bg,
+                                color=accent_b)
+            with btn_change.canvas.before:
+                from kivy.graphics import Color, RoundedRectangle, Line
+                Color(*card_bg)
+                r_ch = RoundedRectangle(pos=btn_change.pos, size=btn_change.size, radius=[12])
+                Color(*card_border)
+                l_ch = Line(rounded_rectangle=[btn_change.x, btn_change.y, btn_change.width, btn_change.height, 12], width=1)
+                btn_change.bind(pos=lambda obj, val, r=r_ch, l=l_ch: (setattr(r, 'pos', val), setattr(l, 'rounded_rectangle', [obj.x, obj.y, obj.width, obj.height, 12])),
+                                size=lambda obj, val, r=r_ch, l=l_ch: (setattr(r, 'size', val), setattr(l, 'rounded_rectangle', [obj.x, obj.y, obj.width, obj.height, 12])))
+            btn_change.bind(on_release=lambda x: self.set_step(0))
+
             container.add_widget(preview_card)
             container.add_widget(btn_ocr)
+            container.add_widget(btn_change)
 
         elif self.current_step == 2:
             # Paso 2: Procesamiento
@@ -149,6 +173,12 @@ class ImportScreen(Screen):
 
         elif self.current_step == 3:
             # Paso 3: Revisión y confirmación
+            if self.ocr_error_message:
+                lbl_err = Label(text=f"[color={orange_hex}][b]{self.ocr_error_message}[/b][/color]",
+                                markup=True, font_size='12sp', size_hint_y=None, height='36dp', halign='left')
+                lbl_err.bind(size=lbl_err.setter('text_size'))
+                container.add_widget(lbl_err)
+
             lbl_rev = Label(text="Revisa y corrige los datos. Nada se guarda hasta que confirmes.",
                             color=text_s, font_size='12sp', size_hint_y=None, height='24dp', halign='left')
             lbl_rev.bind(size=lbl_rev.setter('text_size'))
@@ -226,16 +256,101 @@ class ImportScreen(Screen):
             container.add_widget(btn_conf)
             container.add_widget(btn_disc)
 
-    def start_ocr(self):
-        self.set_step(2)
-        Clock.schedule_once(self.finish_ocr, 1.0)
+    def pick_from_gallery(self):
+        """Abre la galería nativa (Android), explorador (Windows) o modal de Kivy."""
+        try:
+            from plyer import filechooser
+            filechooser.open_file(
+                on_selection=lambda sel: Clock.schedule_once(lambda dt: self._on_image_selected(sel[0]), 0) if sel else None,
+                filters=[("Imágenes", "*.png", "*.jpg", "*.jpeg", "*.webp")]
+            )
+            return
+        except Exception:
+            pass
 
-    def finish_ocr(self, dt):
-        self.recognized_classes = [
-            {'n': 'Cálculo Diferencial', 'd': 4, 'h': '08:00 – 10:00', 'a': 'B-204', 'fl': 0},
-            {'n': 'Programación II', 'd': 4, 'h': '10:30 – 12:30', 'a': 'Lab 8', 'fl': 1},
-            {'n': 'Ética Profesional', 'd': 2, 'h': '10:30 – 12:00', 'a': 'A-205', 'fl': 0}
-        ]
+        try:
+            import tkinter as tk
+            from tkinter import filedialog
+            root = tk.Tk()
+            root.withdraw()
+            root.attributes('-topmost', True)
+            pictures_dir = os.path.expanduser('~/Pictures')
+            init_dir = pictures_dir if os.path.isdir(pictures_dir) else os.path.expanduser('~')
+            file_path = filedialog.askopenfilename(
+                initialdir=init_dir,
+                title="Elige la imagen del horario",
+                filetypes=[("Imágenes", "*.png *.jpg *.jpeg *.webp *.bmp")]
+            )
+            root.destroy()
+            if file_path:
+                self._on_image_selected(file_path)
+            return
+        except Exception:
+            pass
+
+        from screens.profile_screen import ImagePickerModal
+        ImagePickerModal(on_select_cb=self._on_image_selected).open()
+
+    def take_photo(self):
+        """Usa la cámara nativa en Android con plyer o abre el selector de archivo en PC."""
+        if platform == 'android':
+            try:
+                from android.permissions import Permission, check_permission, request_permissions
+                cam_perm = getattr(Permission, 'CAMERA', 'android.permission.CAMERA')
+                if not check_permission(cam_perm):
+                    request_permissions([cam_perm])
+                from plyer import camera
+                app = App.get_running_app()
+                target_dir = app.user_data_dir if app else os.path.dirname(os.path.abspath(__file__))
+                photo_path = os.path.join(target_dir, 'horario_captura.jpg')
+                camera.take_picture(
+                    filename=photo_path,
+                    on_complete=lambda path: Clock.schedule_once(lambda dt: self._on_image_selected(path), 0)
+                )
+                return
+            except Exception:
+                pass
+
+        app = App.get_running_app()
+        if app:
+            app.show_toast("Cámara nativa disponible en celular; elige una captura de tu PC")
+        self.pick_from_gallery()
+
+    def _on_image_selected(self, image_path):
+        if image_path and os.path.exists(image_path):
+            self.selected_image_path = image_path
+            self.set_step(1)
+        else:
+            app = App.get_running_app()
+            if app:
+                app.show_toast("No se seleccionó ninguna imagen válida")
+
+    def start_ocr(self):
+        if not self.selected_image_path or not os.path.exists(self.selected_image_path):
+            app = App.get_running_app()
+            if app:
+                app.show_toast("Primero selecciona una imagen")
+            self.set_step(0)
+            return
+
+        self.ocr_error_message = ""
+        self.raw_ocr_text = ""
+        self.set_step(2)
+        threading.Thread(target=self._run_ocr_worker, args=(self.selected_image_path,), daemon=True).start()
+
+    def _run_ocr_worker(self, image_path):
+        classes, raw_text, err_msg = extract_schedule_from_image(image_path)
+        Clock.schedule_once(lambda dt: self.finish_ocr(classes, raw_text, err_msg), 0)
+
+    def finish_ocr(self, classes, raw_text='', err_msg=None):
+        self.raw_ocr_text = raw_text or ''
+        self.ocr_error_message = err_msg or ''
+        if classes:
+            self.recognized_classes = classes
+        else:
+            if not self.ocr_error_message:
+                self.ocr_error_message = "No se detectaron clases automáticamente; complétalas manualmente."
+            self.recognized_classes = [{'n': '', 'd': 0, 'h': '08:00 – 10:00', 'a': '', 'fl': 1}]
         self.set_step(3)
 
     def confirm_save(self):

@@ -433,6 +433,7 @@ class DataStore:
 
         # Notificaciones y configuraciones
         self.global_notifications = True
+        self.class_notifications = True
         self.reminders = []
         self.diary_entries = []
         self.diary_questions = [
@@ -462,6 +463,7 @@ class DataStore:
             'subjects': self.subjects,
             'schedule': self.schedule,
             'global_notifications': self.global_notifications,
+            'class_notifications': self.class_notifications,
             'reminders': self.reminders,
             'diary_entries': self.diary_entries
         }
@@ -492,6 +494,7 @@ class DataStore:
             self.subjects = data.get('subjects', [])
             self.schedule = data.get('schedule', [[], [], [], [], []])
             self.global_notifications = data.get('global_notifications', True)
+            self.class_notifications = data.get('class_notifications', True)
             self.reminders = data.get('reminders', [])
             self.diary_entries = data.get('diary_entries', [])
         except Exception as e:
@@ -702,6 +705,14 @@ class StudyMateApp(App):
         saved_theme = getattr(self.data_store, 'theme', 'dark')
         self.apply_theme(saved_theme)
 
+        # Solicitar permiso de notificaciones (Android 13+) e iniciar servicio en segundo plano
+        from services.notifications import (
+            request_android_notification_permission,
+            start_android_notification_service,
+        )
+        request_android_notification_permission()
+        start_android_notification_service(self.data_store.DATA_FILE)
+
         # Iniciar verificación periódica de recordatorios y próximas clases
         Clock.schedule_once(self.check_due_notifications, 2.0)
         Clock.schedule_interval(self.check_due_notifications, 30.0)
@@ -883,63 +894,27 @@ class StudyMateApp(App):
         """Revisa recordatorios activos y próximas clases del día para disparar avisos."""
         if not hasattr(self, 'data_store') or not self.data_store:
             return
-        if not self.data_store.global_notifications:
-            return
 
-        import datetime
-        from screens.remind_screen import parse_reminder_datetime
-        from screens.schedule_screen import parse_time_range
+        from services.notifications import collect_due_notifications
 
-        now = now or datetime.datetime.now()
-
-        # 1. Revisar recordatorios programados
-        for item in self.data_store.reminders:
-            if not item.get('on', 0):
-                continue
-            target_dt = parse_reminder_datetime(item.get('d', ''), now=now)
-            if target_dt is None:
-                continue
-            lead_min = int(item.get('m', 30))
-            trigger_dt = target_dt - datetime.timedelta(minutes=lead_min)
-            if trigger_dt <= now <= target_dt + datetime.timedelta(minutes=5):
-                title = item.get('t', 'Actividad')
-                key = ('rem', title, target_dt.strftime("%Y-%m-%d %H:%M"))
-                if key not in self._notified_keys:
-                    self._notified_keys.add(key)
-                    rem_min = max(0, int((target_dt - now).total_seconds() // 60))
-                    msg = f"Recordatorio: {title} (en {rem_min} min)" if rem_min > 0 else f"Recordatorio ahora: {title}"
-                    self.trigger_notification_alert("Recordatorio StudyMate", msg)
-
-        # 2. Revisar clases próximas de hoy (aviso 15 min antes)
-        weekday = now.weekday()
-        if weekday < 5 and weekday < len(self.data_store.schedule):
-            for cls in self.data_store.schedule[weekday]:
-                rng = parse_time_range(cls.get('h', ''))
-                if not rng:
-                    continue
-                start_min = rng[0]
-                class_dt = now.replace(hour=start_min // 60, minute=start_min % 60, second=0, microsecond=0)
-                trigger_dt = class_dt - datetime.timedelta(minutes=15)
-                if trigger_dt <= now <= class_dt:
-                    cls_name = cls.get('n', 'Clase')
-                    key = ('cls', cls_name, class_dt.strftime("%Y-%m-%d %H:%M"))
-                    if key not in self._notified_keys:
-                        self._notified_keys.add(key)
-                        rem_min = max(0, int((class_dt - now).total_seconds() // 60))
-                        room = cls.get('a', '')
-                        room_txt = f" · {room}" if room else ""
-                        msg = f"Clase próxima: {cls_name} en {rem_min} min{room_txt}"
-                        self.trigger_notification_alert("Clase próxima", msg)
+        alerts = collect_due_notifications(
+            global_notifications=self.data_store.global_notifications,
+            class_notifications=getattr(self.data_store, 'class_notifications', True),
+            reminders=self.data_store.reminders,
+            schedule=self.data_store.schedule,
+            notified_keys=self._notified_keys,
+            now=now,
+        )
+        for title, msg in alerts:
+            self.trigger_notification_alert(title, msg)
 
     def trigger_notification_alert(self, title, message):
         """Muestra el aviso dentro de la app e intenta enviar notificación nativa si plyer está disponible."""
+        from services.notifications import send_native_notification
+
         if hasattr(self, 'toast_label'):
             self.show_toast(message, duration=4.5)
-        try:
-            from plyer import notification
-            notification.notify(title=title, message=message, app_name="StudyMate", timeout=6)
-        except Exception:
-            pass
+        send_native_notification(title, message)
 
     def show_toast(self, message, duration=1.8):
         self.toast_label.text = message

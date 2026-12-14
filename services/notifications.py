@@ -1,0 +1,183 @@
+"""Utilidades compartidas de notificaciones para StudyMate (app principal y servicio Android)."""
+
+import datetime
+import re
+
+CLASS_REMINDER_LEAD_MINUTES = 30
+
+
+def parse_reminder_datetime(desc_str, now=None):
+    """Interpreta fecha y hora desde textos como 'Hoy · 20:00', 'Mañana · 09:30', 'Lun · 14:00' o '30/11 · 18:00'."""
+    if not desc_str:
+        return None
+    if now is None:
+        now = datetime.datetime.now()
+
+    time_match = re.search(r'(\d{1,2}):(\d{2})', str(desc_str))
+    if not time_match:
+        return None
+    hour, minute = int(time_match.group(1)), int(time_match.group(2))
+    if not (0 <= hour <= 23 and 0 <= minute <= 59):
+        return None
+
+    low = str(desc_str).lower()
+    target_date = now.date()
+
+    if 'mañana' in low or 'manana' in low:
+        target_date = now.date() + datetime.timedelta(days=1)
+    elif 'hoy' in low:
+        target_date = now.date()
+    else:
+        date_match = re.search(r'(\d{1,2})/(\d{1,2})', low)
+        if date_match:
+            day, month = int(date_match.group(1)), int(date_match.group(2))
+            try:
+                target_date = datetime.date(now.year, month, day)
+            except ValueError:
+                return None
+        else:
+            weekdays = {
+                'lun': 0, 'mar': 1, 'mié': 2, 'mie': 2,
+                'jue': 3, 'vie': 4, 'sáb': 5, 'sab': 5, 'dom': 6
+            }
+            for token, wd in weekdays.items():
+                if token in low:
+                    delta = (wd - now.weekday()) % 7
+                    target_date = now.date() + datetime.timedelta(days=delta)
+                    break
+
+    return datetime.datetime(target_date.year, target_date.month, target_date.day, hour, minute)
+
+
+def parse_time_range(time_str):
+    """Extrae (start_minutes, end_minutes) desde un texto como '08:00 – 10:00'."""
+    if not time_str:
+        return None
+    matches = re.findall(r'(\d{1,2}):(\d{2})', str(time_str))
+    if not matches:
+        return None
+    try:
+        sh, sm = int(matches[0][0]), int(matches[0][1])
+        if not (0 <= sh <= 23 and 0 <= sm <= 59):
+            return None
+        start_min = sh * 60 + sm
+        if len(matches) >= 2:
+            eh, em = int(matches[1][0]), int(matches[1][1])
+            if not (0 <= eh <= 23 and 0 <= em <= 59):
+                return None
+            end_min = eh * 60 + em
+        else:
+            end_min = start_min + 60
+        if end_min <= start_min:
+            end_min = start_min + 60
+        return (start_min, end_min)
+    except Exception:
+        return None
+
+
+def collect_due_notifications(
+    global_notifications,
+    class_notifications,
+    reminders,
+    schedule,
+    notified_keys,
+    now=None,
+    class_lead_minutes=CLASS_REMINDER_LEAD_MINUTES,
+):
+    """Retorna una lista de (title, message) para recordatorios y clases próximas sin duplicar avisos."""
+    if not global_notifications:
+        return []
+
+    now = now or datetime.datetime.now()
+    alerts = []
+
+    # 1. Revisar recordatorios programados
+    for item in reminders or []:
+        if not item.get('on', 0):
+            continue
+        target_dt = parse_reminder_datetime(item.get('d', ''), now=now)
+        if target_dt is None:
+            continue
+        lead_min = int(item.get('m', 30))
+        trigger_dt = target_dt - datetime.timedelta(minutes=lead_min)
+        if trigger_dt <= now <= target_dt + datetime.timedelta(minutes=5):
+            title = item.get('t', 'Actividad')
+            key = ('rem', title, target_dt.strftime("%Y-%m-%d %H:%M"))
+            if key not in notified_keys:
+                notified_keys.add(key)
+                rem_min = max(0, int((target_dt - now).total_seconds() // 60))
+                msg = f"Recordatorio: {title} (en {rem_min} min)" if rem_min > 0 else f"Recordatorio ahora: {title}"
+                alerts.append(("Recordatorio StudyMate", msg))
+
+    # 2. Revisar clases próximas de hoy (solo si el interruptor de clases está activo)
+    if class_notifications:
+        weekday = now.weekday()
+        if weekday < 5 and schedule and weekday < len(schedule):
+            for cls in schedule[weekday]:
+                rng = parse_time_range(cls.get('h', ''))
+                if not rng:
+                    continue
+                start_min = rng[0]
+                class_dt = now.replace(hour=start_min // 60, minute=start_min % 60, second=0, microsecond=0)
+                trigger_dt = class_dt - datetime.timedelta(minutes=class_lead_minutes)
+                if trigger_dt <= now <= class_dt:
+                    cls_name = cls.get('n', 'Clase')
+                    key = ('cls', cls_name, class_dt.strftime("%Y-%m-%d %H:%M"))
+                    if key not in notified_keys:
+                        notified_keys.add(key)
+                        rem_min = max(0, int((class_dt - now).total_seconds() // 60))
+                        room = cls.get('a', '')
+                        room_txt = f" · {room}" if room else ""
+                        msg = f"Clase próxima: {cls_name} en {rem_min} min{room_txt}"
+                        alerts.append(("Clase próxima", msg))
+
+    return alerts
+
+
+def send_native_notification(title, message):
+    """Envía una notificación nativa usando plyer si está disponible."""
+    try:
+        from plyer import notification
+        notification.notify(
+            title=title,
+            message=message,
+            app_name="StudyMate",
+            timeout=6,
+        )
+        return True
+    except Exception:
+        return False
+
+
+def request_android_notification_permission():
+    """Solicita el permiso POST_NOTIFICATIONS en Android 13+ (API 33+) sin afectar escritorio."""
+    try:
+        from kivy.utils import platform
+        if platform != 'android':
+            return
+        from jnius import autoclass
+        version = autoclass('android.os.Build$VERSION')
+        if version.SDK_INT < 33:
+            return
+        from android.permissions import Permission, check_permission, request_permissions
+        perm = getattr(Permission, 'POST_NOTIFICATIONS', 'android.permission.POST_NOTIFICATIONS')
+        if not check_permission(perm):
+            request_permissions([perm])
+    except Exception as exc:
+        print(f"[Notifications] No se pudo solicitar permiso en Android: {exc}")
+
+
+def start_android_notification_service(data_file_path):
+    """Inicia el servicio en segundo plano de Buildozer/p4a cuando la app corre en Android."""
+    try:
+        from kivy.utils import platform
+        if platform != 'android':
+            return False
+        from jnius import autoclass
+        m_activity = autoclass('org.kivy.android.PythonActivity').mActivity
+        service = autoclass('org.studymate.studymate.ServiceStudymatenotifier')
+        service.start(m_activity, str(data_file_path or ''))
+        return True
+    except Exception as exc:
+        print(f"[Notifications] No se pudo iniciar el servicio en segundo plano: {exc}")
+        return False
