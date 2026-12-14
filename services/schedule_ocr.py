@@ -1,6 +1,7 @@
 """Servicio de reconocimiento de horarios desde imagen (OCR gratuito y parser de clases)."""
 
 import base64
+import io
 import json
 import mimetypes
 import os
@@ -278,10 +279,41 @@ def _guess_mime(image_path):
     return 'image/jpeg'
 
 
+def _prepare_image_bytes(image_path, max_bytes=950_000):
+    """Devuelve (bytes, mime_type) reduciendo la imagen si supera ~950 KB para cumplir el límite gratuito de OCR."""
+    mime = _guess_mime(image_path)
+    with open(image_path, 'rb') as f:
+        raw_bytes = f.read()
+
+    if len(raw_bytes) <= max_bytes:
+        return raw_bytes, mime
+
+    try:
+        from PIL import Image as PILImage
+        img = PILImage.open(io.BytesIO(raw_bytes))
+        if img.mode not in ('RGB', 'L'):
+            img = img.convert('RGB')
+        elif img.mode == 'L':
+            img = img.convert('RGB')
+
+        for max_dim in (1800, 1280):
+            resized = img.copy()
+            resized.thumbnail((max_dim, max_dim), PILImage.LANCZOS)
+            for quality in (85, 72, 58, 42):
+                buf = io.BytesIO()
+                resized.save(buf, format='JPEG', quality=quality, optimize=True)
+                data = buf.getvalue()
+                if len(data) <= max_bytes:
+                    return data, 'image/jpeg'
+        return data, 'image/jpeg'
+    except Exception:
+        return raw_bytes, mime
+
+
 def _ocr_with_gemini(image_path, api_key):
     """Usa Gemini API (si hay GEMINI_API_KEY) para extraer clases estructuradas en JSON."""
-    with open(image_path, 'rb') as f:
-        b64_img = base64.b64encode(f.read()).decode('ascii')
+    raw_bytes, mime = _prepare_image_bytes(image_path)
+    b64_img = base64.b64encode(raw_bytes).decode('ascii')
 
     prompt = (
         "Extrae todas las clases de este horario universitario y responde SOLO con un JSON array. "
@@ -292,7 +324,7 @@ def _ocr_with_gemini(image_path, api_key):
         "contents": [{
             "parts": [
                 {"text": prompt},
-                {"inline_data": {"mime_type": _guess_mime(image_path), "data": b64_img}},
+                {"inline_data": {"mime_type": mime, "data": b64_img}},
             ]
         }]
     }
@@ -327,10 +359,9 @@ def _ocr_with_gemini(image_path, api_key):
 
 def _ocr_with_ocrspace(image_path, api_key):
     """Usa OCR.space (capa gratuita) para extraer texto de la imagen del horario."""
-    with open(image_path, 'rb') as f:
-        b64_img = base64.b64encode(f.read()).decode('ascii')
+    raw_bytes, mime = _prepare_image_bytes(image_path)
+    b64_img = base64.b64encode(raw_bytes).decode('ascii')
 
-    mime = _guess_mime(image_path)
     form_data = urllib.parse.urlencode({
         'apikey': api_key,
         'base64Image': f"data:{mime};base64,{b64_img}",

@@ -23,7 +23,7 @@ version = 1.0.0
 
 # (list) Application requirements
 # comma separated e.g. requirements = sqlite3,kivy
-requirements = python3,kivy==2.3.0,plyer,pyjnius,android
+requirements = python3,kivy==2.3.0,plyer,pyjnius,android,openssl,pillow
 
 # (str) Supported orientation (one of landscape, sensorLandscape, portrait, sensorPortrait or all)
 orientation = portrait
@@ -32,7 +32,7 @@ orientation = portrait
 fullscreen = 0
 
 # (list) Permissions
-android.permissions = INTERNET,CAMERA,POST_NOTIFICATIONS,FOREGROUND_SERVICE,WAKE_LOCK,RECEIVE_BOOT_COMPLETED,VIBRATE,READ_MEDIA_IMAGES,READ_EXTERNAL_STORAGE
+android.permissions = INTERNET,CAMERA,POST_NOTIFICATIONS,FOREGROUND_SERVICE,FOREGROUND_SERVICE_DATA_SYNC,WAKE_LOCK,RECEIVE_BOOT_COMPLETED,VIBRATE,READ_MEDIA_IMAGES,READ_EXTERNAL_STORAGE
 
 # (int) Target Android API, should be as high as possible.
 android.api = 34

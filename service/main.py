@@ -11,7 +11,13 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
-from services.notifications import collect_due_notifications, send_native_notification
+from services.notifications import (
+    collect_due_notifications,
+    get_notified_log_path,
+    load_notified_keys,
+    save_notified_keys,
+    send_native_notification,
+)
 
 
 def resolve_data_file():
@@ -22,18 +28,59 @@ def resolve_data_file():
     return os.path.join(BASE_DIR, 'studymate_data.json')
 
 
+def start_android_foreground_service():
+    """Promueve el servicio a primer plano (foreground) en Android para evitar que el sistema lo cierre."""
+    try:
+        from jnius import autoclass
+        service = autoclass('org.kivy.android.PythonService').mService
+        if not service:
+            return False
+
+        if hasattr(service, 'setAutoRestartService'):
+            service.setAutoRestartService(True)
+
+        context = service.getApplicationContext()
+        version = autoclass('android.os.Build$VERSION')
+        NotificationBuilder = autoclass('android.app.Notification$Builder')
+        NotificationManager = autoclass('android.app.NotificationManager')
+        JavaString = autoclass('java.lang.String')
+
+        channel_id = 'studymate_bg_channel'
+        if version.SDK_INT >= 26:
+            NotificationChannel = autoclass('android.app.NotificationChannel')
+            nm = context.getSystemService(context.NOTIFICATION_SERVICE)
+            channel = NotificationChannel(
+                JavaString(channel_id),
+                JavaString('StudyMate Recordatorios'),
+                NotificationManager.IMPORTANCE_LOW,
+            )
+            nm.createNotificationChannel(channel)
+            builder = NotificationBuilder(context, JavaString(channel_id))
+        else:
+            builder = NotificationBuilder(context)
+
+        icon_id = context.getApplicationInfo().icon
+        builder.setContentTitle(JavaString('StudyMate activo'))
+        builder.setContentText(JavaString('Monitoreando tus recordatorios y clases'))
+        builder.setSmallIcon(icon_id)
+        builder.setOngoing(True)
+        service.startForeground(101, builder.build())
+        return True
+    except Exception:
+        return False
+
+
 def run_service_loop(poll_interval=30):
     """Bucle principal del servicio en segundo plano."""
+    start_android_foreground_service()
     data_file = resolve_data_file()
-    notified_keys = set()
-    last_cleanup_date = datetime.date.today()
+    log_path = get_notified_log_path(data_file)
 
     while True:
         try:
-            today = datetime.date.today()
-            if today != last_cleanup_date:
-                notified_keys.clear()
-                last_cleanup_date = today
+            today_str = datetime.date.today().strftime("%Y-%m-%d")
+            notified_keys = load_notified_keys(log_path, today_str=today_str)
+            before_count = len(notified_keys)
 
             if os.path.exists(data_file):
                 with open(data_file, 'r', encoding='utf-8') as f:
@@ -46,6 +93,9 @@ def run_service_loop(poll_interval=30):
                     schedule=data.get('schedule', [[], [], [], [], []]),
                     notified_keys=notified_keys,
                 )
+                if len(notified_keys) != before_count:
+                    save_notified_keys(log_path, notified_keys, today_str=today_str)
+
                 for title, msg in alerts:
                     send_native_notification(title, msg)
         except Exception as exc:

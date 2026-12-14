@@ -19,4 +19,5 @@ bin/
 # Datos locales
 calcubro_data.json
 studymate_data.json
+notified_keys.json
 assets/user_bg.*

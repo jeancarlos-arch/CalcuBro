@@ -1,6 +1,8 @@
 """Utilidades compartidas de notificaciones para StudyMate (app principal y servicio Android)."""
 
 import datetime
+import json
+import os
 import re
 
 CLASS_REMINDER_LEAD_MINUTES = 30
@@ -181,3 +183,37 @@ def start_android_notification_service(data_file_path):
     except Exception as exc:
         print(f"[Notifications] No se pudo iniciar el servicio en segundo plano: {exc}")
         return False
+
+
+def get_notified_log_path(data_file_path):
+    """Retorna la ruta del archivo compartido de avisos enviados junto a studymate_data.json."""
+    base_dir = os.path.dirname(os.path.abspath(data_file_path)) if data_file_path else os.getcwd()
+    return os.path.join(base_dir, 'notified_keys.json')
+
+
+def load_notified_keys(log_path, today_str=None):
+    """Carga las claves de notificaciones ya enviadas hoy para evitar duplicados entre app y servicio."""
+    today_str = today_str or datetime.date.today().strftime("%Y-%m-%d")
+    if not log_path or not os.path.exists(log_path):
+        return set()
+    try:
+        with open(log_path, 'r', encoding='utf-8') as f:
+            payload = json.load(f)
+        if payload.get('date') != today_str:
+            return set()
+        return {tuple(item) for item in payload.get('keys', []) if isinstance(item, list)}
+    except Exception:
+        return set()
+
+
+def save_notified_keys(log_path, keys, today_str=None):
+    """Guarda las claves de notificaciones enviadas hoy de forma compartida."""
+    if not log_path:
+        return
+    today_str = today_str or datetime.date.today().strftime("%Y-%m-%d")
+    try:
+        payload = {'date': today_str, 'keys': [list(k) for k in keys]}
+        with open(log_path, 'w', encoding='utf-8') as f:
+            json.dump(payload, f, ensure_ascii=False)
+    except Exception:
+        pass

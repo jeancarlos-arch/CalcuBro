@@ -895,7 +895,17 @@ class StudyMateApp(App):
         if not hasattr(self, 'data_store') or not self.data_store:
             return
 
-        from services.notifications import collect_due_notifications
+        from services.notifications import (
+            collect_due_notifications,
+            get_notified_log_path,
+            load_notified_keys,
+            save_notified_keys,
+        )
+
+        log_path = get_notified_log_path(self.data_store.DATA_FILE)
+        shared_keys = load_notified_keys(log_path)
+        self._notified_keys.update(shared_keys)
+        before_count = len(self._notified_keys)
 
         alerts = collect_due_notifications(
             global_notifications=self.data_store.global_notifications,
@@ -905,6 +915,9 @@ class StudyMateApp(App):
             notified_keys=self._notified_keys,
             now=now,
         )
+        if len(self._notified_keys) != before_count:
+            save_notified_keys(log_path, self._notified_keys)
+
         for title, msg in alerts:
             self.trigger_notification_alert(title, msg)
 
