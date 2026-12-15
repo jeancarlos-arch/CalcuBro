@@ -14,13 +14,11 @@ from kivy.core.window import Window
 from kivy.core.text import LabelBase
 from kivy.uix.screenmanager import ScreenManager, SlideTransition
 from kivy.uix.floatlayout import FloatLayout
-<<<<<<< HEAD
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.relativelayout import RelativeLayout
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.label import Label
 from kivy.properties import StringProperty, ColorProperty, BooleanProperty, NumericProperty
-=======
 from kivy.uix.image import Image
 from kivy.uix.label import Label
 from kivy.properties import StringProperty, ColorProperty, BooleanProperty, NumericProperty
@@ -29,7 +27,6 @@ from kivy.uix.relativelayout import RelativeLayout
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.label import Label
 from kivy.properties import StringProperty, ColorProperty, BooleanProperty, NumericProperty
->>>>>>> origin/jomar
 from kivy.animation import Animation
 from kivy.metrics import dp
 from kivy.factory import Factory
@@ -392,10 +389,7 @@ GLOBAL_KV = """
         size_hint: (1, 1)
         on_release:
             root.active = not root.active
-<<<<<<< HEAD
             root.dispatch('on_active', root.active)
-=======
->>>>>>> origin/jomar
 
 <CustomProgressBar@Widget>:
     value: 0
@@ -632,13 +626,10 @@ class DataStore:
 
         # Preferencia de tema ('dark' u 'light')
         self.theme = "dark"
-<<<<<<< HEAD
-=======
         self.custom_primary_color = None
         self.custom_primary_text = None
         self.custom_bg_image = ""
         self.bg_overlay_alpha = 0.68
->>>>>>> origin/jomar
 
         # Materias del semestre
         self.subjects = []
@@ -651,10 +642,7 @@ class DataStore:
 
         # Notificaciones y configuraciones
         self.global_notifications = True
-<<<<<<< HEAD
-=======
         self.class_notifications = True
->>>>>>> origin/jomar
         self.mascot_enabled = True
         self.reminders = []
         self.diary_entries = []
@@ -678,11 +666,9 @@ class DataStore:
             'student_semester': self.student_semester,
             'is_logged_in': self.is_logged_in,
             'theme': self.theme,
-<<<<<<< HEAD
             'subjects': self.subjects,
             'schedule': self.schedule,
             'global_notifications': self.global_notifications,
-=======
             'custom_primary_color': self.custom_primary_color,
             'custom_primary_text': self.custom_primary_text,
             'custom_bg_image': self.custom_bg_image,
@@ -691,7 +677,6 @@ class DataStore:
             'schedule': self.schedule,
             'global_notifications': self.global_notifications,
             'class_notifications': self.class_notifications,
->>>>>>> origin/jomar
             'mascot_enabled': self.mascot_enabled,
             'reminders': self.reminders,
             'diary_entries': self.diary_entries
@@ -716,11 +701,9 @@ class DataStore:
             self.student_semester = data.get('student_semester', '')
             self.is_logged_in = data.get('is_logged_in', bool(self.student_name))
             self.theme = data.get('theme', 'dark')
-<<<<<<< HEAD
             self.subjects = data.get('subjects', [])
             self.schedule = data.get('schedule', [[], [], [], [], []])
             self.global_notifications = data.get('global_notifications', True)
-=======
             self.custom_primary_color = data.get('custom_primary_color', None)
             self.custom_primary_text = data.get('custom_primary_text', None)
             self.custom_bg_image = data.get('custom_bg_image', '')
@@ -729,7 +712,6 @@ class DataStore:
             self.schedule = data.get('schedule', [[], [], [], [], []])
             self.global_notifications = data.get('global_notifications', True)
             self.class_notifications = data.get('class_notifications', True)
->>>>>>> origin/jomar
             self.mascot_enabled = data.get('mascot_enabled', True)
             self.reminders = data.get('reminders', [])
             self.diary_entries = data.get('diary_entries', [])
@@ -820,12 +802,9 @@ class StudyMateApp(App):
 
     # Propiedades reactivas de colores para bind en .kv
     bg_color = ColorProperty(DARK_THEME['bg_color'])
-<<<<<<< HEAD
-=======
     screen_bg_color = ColorProperty(DARK_THEME['bg_color'])
     bg_image = StringProperty("")
     bg_overlay_alpha = NumericProperty(0.68)
->>>>>>> origin/jomar
     card_color = ColorProperty(DARK_THEME['card_color'])
     card_border = ColorProperty(DARK_THEME['card_border'])
     primary_color = ColorProperty(DARK_THEME['primary_color'])
@@ -854,10 +833,7 @@ class StudyMateApp(App):
         super().__init__(**kwargs)
         self.data_store = DataStore()
         self.history_stack = []
-<<<<<<< HEAD
-=======
         self._notified_keys = set()
->>>>>>> origin/jomar
         self._last_tip_idx = -1
 
     def get_mascot_source(self, pose='cool'):
@@ -993,12 +969,10 @@ class StudyMateApp(App):
 
         self.root_layout.add_widget(self.toast_label)
 
-<<<<<<< HEAD
         # Aplicar el tema guardado en el DataStore
         saved_theme = getattr(self.data_store, 'theme', 'dark')
         self.apply_theme(saved_theme)
 
-=======
         # Aplicar el tema y la imagen de fondo guardados en el DataStore
         saved_bg = getattr(self.data_store, 'custom_bg_image', '')
         self.bg_overlay_alpha = float(getattr(self.data_store, 'bg_overlay_alpha', 0.68))
@@ -1019,7 +993,6 @@ class StudyMateApp(App):
         Clock.schedule_once(self.check_due_notifications, 2.0)
         Clock.schedule_interval(self.check_due_notifications, 30.0)
 
->>>>>>> origin/jomar
         return self.root_layout
 
     def apply_theme(self, theme_name):
@@ -1053,8 +1026,6 @@ class StudyMateApp(App):
         self.orange_color_hex = palette['orange_color_hex']
 
         Window.clearcolor = palette['bg_color']
-<<<<<<< HEAD
-=======
         self._update_screen_bg_color()
 
         # Si existen colores personalizados definidos por el usuario, mantenerlos activos
@@ -1067,7 +1038,6 @@ class StudyMateApp(App):
             if getattr(self.data_store, 'custom_primary_text', None):
                 t = self.data_store.custom_primary_text
                 self.primary_text = (t[0], t[1], t[2], t[3] if len(t) > 3 else 1.0)
->>>>>>> origin/jomar
 
         if hasattr(self, 'data_store') and self.data_store:
             self.data_store.theme = theme_name
@@ -1081,8 +1051,6 @@ class StudyMateApp(App):
         self.apply_theme(new_theme)
         return new_theme
 
-<<<<<<< HEAD
-=======
     def set_custom_primary_colors(self, box_color, text_color):
         """Establece y persiste colores personalizados para los recuadros de énfasis y su tipografía."""
         b_rgba = (box_color[0], box_color[1], box_color[2], box_color[3] if len(box_color) > 3 else 1.0)
@@ -1172,7 +1140,6 @@ class StudyMateApp(App):
             self.data_store.save_data()
         self._update_screen_bg_color()
 
->>>>>>> origin/jomar
     def go_screen(self, screen_name, clear_history=False, direction='left'):
         if clear_history:
             self.history_stack.clear()

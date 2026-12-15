@@ -2,13 +2,10 @@ import datetime
 from kivy.uix.screenmanager import Screen
 from kivy.properties import StringProperty, NumericProperty
 from kivy.app import App
-<<<<<<< HEAD
 from kivy.uix.button import Button
 from kivy.graphics import Color, RoundedRectangle
 from screens.bot_modal import BotAssistantModal
-=======
 from screens.schedule_screen import classify_day_classes
->>>>>>> origin/jomar
 
 
 class HomeScreen(Screen):
@@ -53,12 +50,9 @@ class HomeScreen(Screen):
             saludo = "Buenas noches"
 
         raw_name = store.student_name.strip() if store.student_name else ""
-<<<<<<< HEAD
-=======
         if raw_name:
             first_name = raw_name.split()[0]
             self.greeting_text = f"{saludo}, {first_name}"
->>>>>>> origin/jomar
         first_name = raw_name.split()[0] if raw_name else ""
         if first_name:
             self.greeting_text = f"Buenos días, {first_name}"
@@ -187,7 +181,6 @@ class HomeScreen(Screen):
 
     def navigate(self, screen_name):
         app = App.get_running_app()
-<<<<<<< HEAD
         app.go_screen(screen_name)
 
     def on_kv_post(self, base_widget):
@@ -215,6 +208,4 @@ class HomeScreen(Screen):
 
     def open_bot_assistant(self):
         BotAssistantModal(on_data_updated=self.refresh_dashboard).open()
-=======
-        app.go_screen(screen_name)
->>>>>>> origin/jomar
+    

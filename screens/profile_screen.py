@@ -272,7 +272,7 @@ class ProfileScreen(Screen):
     is_dark_theme = BooleanProperty(True)
     user_name = StringProperty("Estudiante")
     user_career_sem = StringProperty("Toca abajo para registrar tus datos")
-    avatar_initial = StringProperty("")
+    avatar_initial = StringProperty("\ue7fd")
     avatar_is_icon = BooleanProperty(True)
 
     def on_pre_enter(self, *args):
@@ -290,11 +290,7 @@ class ProfileScreen(Screen):
                     self.avatar_is_icon = False
                 else:
                     self.user_name = "Estudiante"
-<<<<<<< HEAD
-                    self.avatar_initial = ""
-=======
                     self.avatar_initial = "\ue7fd"
->>>>>>> origin/jomar
                     self.avatar_is_icon = True
 
                 career = store.student_career.strip() if store.student_career else ""
@@ -306,8 +302,6 @@ class ProfileScreen(Screen):
                 else:
                     self.user_career_sem = "Toca abajo para registrar tus datos"
 
-<<<<<<< HEAD
-=======
     def open_box_color_wheel(self):
         """Abre la rueda cromática para el color del recuadro."""
         app = App.get_running_app()
@@ -406,7 +400,6 @@ class ProfileScreen(Screen):
         if app:
             app.set_bg_overlay_alpha(val)
 
->>>>>>> origin/jomar
     def set_theme_mode(self, theme_mode):
         app = App.get_running_app()
         if app:

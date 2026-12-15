@@ -6,11 +6,7 @@
         orientation: 'vertical'
         canvas.before:
             Color:
-<<<<<<< HEAD
-                rgba: app.bg_color
-=======
                 rgba: app.screen_bg_color
->>>>>>> origin/jomar
             Rectangle:
                 pos: self.pos
                 size: self.size
@@ -247,11 +243,7 @@
                             active: root.class_reminder_active
                             size_hint: (None, None)
                             size: ('52dp', '28dp')
-<<<<<<< HEAD
-                            on_active: root.toggle_reminder()
-=======
                             on_active: root.toggle_reminder(self.active)
->>>>>>> origin/jomar
 
                     Label:
                         text: "Te avisaremos 30 minutos antes de cada clase." if root.class_reminder_active else "Notificaciones de clase desactivadas."

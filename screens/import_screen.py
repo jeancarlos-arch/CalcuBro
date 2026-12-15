@@ -67,11 +67,7 @@ class ImportScreen(Screen):
                 l1 = Line(rounded_rectangle=[btn_gal.x, btn_gal.y, btn_gal.width, btn_gal.height, 12], width=1)
                 btn_gal.bind(pos=lambda obj, val, r=r1, l=l1: (setattr(r, 'pos', val), setattr(l, 'rounded_rectangle', [obj.x, obj.y, obj.width, obj.height, 12])),
                              size=lambda obj, val, r=r1, l=l1: (setattr(r, 'size', val), setattr(l, 'rounded_rectangle', [obj.x, obj.y, obj.width, obj.height, 12])))
-<<<<<<< HEAD
-            btn_gal.bind(on_release=lambda x: self.set_step(1))
-=======
             btn_gal.bind(on_release=lambda x: self.pick_from_gallery())
->>>>>>> origin/jomar
 
             btn_cam = Button(text="[font=MaterialIcons][/font]   Tomar una fotografía", markup=True,
                              size_hint_y=None, height='54dp',
@@ -85,11 +81,7 @@ class ImportScreen(Screen):
                 l2 = Line(rounded_rectangle=[btn_cam.x, btn_cam.y, btn_cam.width, btn_cam.height, 12], width=1)
                 btn_cam.bind(pos=lambda obj, val, r=r2, l=l2: (setattr(r, 'pos', val), setattr(l, 'rounded_rectangle', [obj.x, obj.y, obj.width, obj.height, 12])),
                              size=lambda obj, val, r=r2, l=l2: (setattr(r, 'size', val), setattr(l, 'rounded_rectangle', [obj.x, obj.y, obj.width, obj.height, 12])))
-<<<<<<< HEAD
-            btn_cam.bind(on_release=lambda x: self.set_step(1))
-=======
             btn_cam.bind(on_release=lambda x: self.take_photo())
->>>>>>> origin/jomar
 
             lbl_tip = Label(text="Consejo: una foto nítida y de frente mejora el reconocimiento.",
                             color=text_s, font_size='12sp', size_hint_y=None, height='30dp')
@@ -110,27 +102,12 @@ class ImportScreen(Screen):
                 preview_card.bind(pos=lambda obj, val, r=r_c, l=l_c: (setattr(r, 'pos', val), setattr(l, 'rounded_rectangle', [obj.x, obj.y, obj.width, obj.height, 12])),
                                  size=lambda obj, val, r=r_c, l=l_c: (setattr(r, 'size', val), setattr(l, 'rounded_rectangle', [obj.x, obj.y, obj.width, obj.height, 12])))
 
-<<<<<<< HEAD
-            lbl_pv = Label(text="Vista previa · horario_clases.jpg", color=text_s,
-                           font_size='12sp', size_hint_y=None, height='20dp', halign='left')
-            lbl_pv.bind(size=lbl_pv.setter('text_size'))
-
-            sample_text = ("Viernes\n08:00 – 10:00 Cálculo Diferencial · B-204\n"
-                           "10:30 – 12:30 Programación II · Lab 8\n"
-                           "Miércoles\n10:30 – 12:00 Ética Profesional · A-205")
-            lbl_body = Label(text=sample_text, color=text_p, font_size='12sp',
-                             halign='left', valign='top')
-            lbl_body.bind(size=lbl_body.setter('text_size'))
-
-            body_box = BoxLayout(padding=8)
-=======
             img_name = os.path.basename(self.selected_image_path) if self.selected_image_path else "Sin imagen"
             lbl_pv = Label(text=f"Vista previa · {img_name}", color=text_s,
                            font_size='12sp', size_hint_y=None, height='20dp', halign='left')
             lbl_pv.bind(size=lbl_pv.setter('text_size'))
 
             body_box = BoxLayout(padding=6)
->>>>>>> origin/jomar
             with body_box.canvas.before:
                 from kivy.graphics import Color as BColor, RoundedRectangle as BRect, Line as BLine
                 BColor(*input_bg)
@@ -139,15 +116,11 @@ class ImportScreen(Screen):
                 b_l = BLine(rounded_rectangle=[body_box.x, body_box.y, body_box.width, body_box.height, 8], width=1)
                 body_box.bind(pos=lambda obj, val, r=b_r, l=b_l: (setattr(r, 'pos', val), setattr(l, 'rounded_rectangle', [obj.x, obj.y, obj.width, obj.height, 8])),
                               size=lambda obj, val, r=b_r, l=b_l: (setattr(r, 'size', val), setattr(l, 'rounded_rectangle', [obj.x, obj.y, obj.width, obj.height, 8])))
-<<<<<<< HEAD
-            body_box.add_widget(lbl_body)
-=======
             if self.selected_image_path and os.path.exists(self.selected_image_path):
                 body_box.add_widget(Image(source=self.selected_image_path, allow_stretch=True, keep_ratio=True))
             else:
                 lbl_body = Label(text="Selecciona una imagen válida para continuar.", color=text_p, font_size='12sp')
                 body_box.add_widget(lbl_body)
->>>>>>> origin/jomar
 
             preview_card.add_widget(lbl_pv)
             preview_card.add_widget(body_box)
