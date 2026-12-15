@@ -1,4 +1,8 @@
 import datetime
+<<<<<<< HEAD
+=======
+import re
+>>>>>>> origin/jomar
 from kivy.uix.screenmanager import Screen
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
@@ -8,6 +12,87 @@ from kivy.uix.modalview import ModalView
 from kivy.uix.spinner import Spinner
 from kivy.properties import StringProperty, NumericProperty, BooleanProperty
 from kivy.app import App
+from services.notifications import parse_time_range
+
+
+def classify_day_classes(classes, now_minutes=None):
+    """Clasifica las clases del día según la hora actual.
+
+    Retorna (statuses, active_idx, next_idx), donde:
+    - statuses: dict {idx: 'ongoing' | 'next' | 'finished' | 'unknown'}
+    - active_idx: índice de la clase en curso o la próxima por iniciar (o None si ya terminaron)
+    - next_idx: índice de la clase inmediatamente posterior a active_idx (o None)
+    """
+    if now_minutes is None:
+        now = datetime.datetime.now()
+        now_minutes = now.hour * 60 + now.minute
+
+    statuses = {}
+    parsed = []
+    for idx, cls in enumerate(classes):
+        rng = parse_time_range(cls.get('h', ''))
+        parsed.append((idx, rng))
+        statuses[idx] = 'unknown'
+
+    ongoing_indices = []
+    upcoming_items = []
+    for idx, rng in parsed:
+        if rng is None:
+            continue
+        start_m, end_m = rng
+        if start_m <= now_minutes < end_m:
+            statuses[idx] = 'ongoing'
+            ongoing_indices.append((start_m, idx))
+        elif now_minutes < start_m:
+            upcoming_items.append((start_m, idx))
+        else:
+            statuses[idx] = 'finished'
+
+    upcoming_items.sort(key=lambda item: item[0])
+    ongoing_indices.sort(key=lambda item: item[0])
+
+    if upcoming_items:
+        first_up_idx = upcoming_items[0][1]
+        statuses[first_up_idx] = 'next'
+
+    if ongoing_indices:
+        active_idx = ongoing_indices[0][1]
+        next_idx = upcoming_items[0][1] if upcoming_items else None
+    elif upcoming_items:
+        active_idx = upcoming_items[0][1]
+        next_idx = upcoming_items[1][1] if len(upcoming_items) > 1 else None
+    else:
+        # Si ninguna clase tiene horario parseable, caer al primero como fallback
+        has_any_parsed = any(rng is not None for _, rng in parsed)
+        if not has_any_parsed and classes:
+            active_idx = 0
+            next_idx = 1 if len(classes) > 1 else None
+        else:
+            active_idx = None
+            next_idx = None
+
+    return statuses, active_idx, next_idx
+
+
+def make_rounded_btn(text, bg_color, text_color=None, height='44dp', bold=True):
+    """Crea un botón con esquinas redondeadas usando canvas."""
+    from kivy.metrics import dp
+    app = App.get_running_app()
+    if text_color is None:
+        text_color = app.primary_text if app else (0.063, 0.094, 0.153, 1)
+    btn = Button(
+        text=text, size_hint_y=None, height=height,
+        background_normal='', background_down='',
+        background_color=(0, 0, 0, 0),
+        color=text_color, bold=bold, font_size='14sp'
+    )
+    from kivy.graphics import Color, RoundedRectangle
+    with btn.canvas.before:
+        c = Color(*bg_color)
+        r = RoundedRectangle(pos=btn.pos, size=btn.size, radius=[dp(12)])
+        btn.bind(pos=lambda obj, val, _r=r: setattr(_r, 'pos', val),
+                 size=lambda obj, val, _r=r: setattr(_r, 'size', val))
+    return btn
 
 
 def make_rounded_btn(text, bg_color, text_color=None, height='44dp', bold=True):
@@ -80,6 +165,7 @@ class ClassModal(ModalView):
         subject_names = [s.get('n', '') for s in store.subjects if s.get('n')] if store else []
         if subject_names:
             root.add_widget(Label(text="Seleccionar de tus materias:", size_hint_y=None, height='18dp', halign='left', color=text_s))
+<<<<<<< HEAD
             default_sp = class_data.get('n', '') if class_data.get('n') in subject_names else subject_names[0]
             self.sp_subject = Spinner(text=default_sp, values=subject_names, size_hint_y=None, height='38dp', background_color=card_bg, color=text_p)
             self.sp_subject.bind(text=lambda inst, val: setattr(self.txt_name, 'text', val))
@@ -87,6 +173,15 @@ class ClassModal(ModalView):
 
         root.add_widget(Label(text="Nombre de la materia *", size_hint_y=None, height='18dp', halign='left', color=text_s))
         init_name = str(class_data.get('n', '')) or (subject_names[0] if subject_names else '')
+=======
+            default_sp = class_data.get('n', '') if class_data.get('n') in subject_names else "Elegir de tus materias..."
+            self.sp_subject = Spinner(text=default_sp, values=subject_names, size_hint_y=None, height='38dp', background_color=card_bg, color=text_p)
+            self.sp_subject.bind(text=lambda inst, val: setattr(self.txt_name, 'text', val) if val in subject_names else None)
+            root.add_widget(self.sp_subject)
+
+        root.add_widget(Label(text="Nombre de la materia *", size_hint_y=None, height='18dp', halign='left', color=text_s))
+        init_name = str(class_data.get('n', ''))
+>>>>>>> origin/jomar
         self.txt_name = TextInput(
             text=init_name,
             hint_text="Ej: Programación II",
@@ -165,6 +260,12 @@ class ScheduleScreen(Screen):
         self.day_names = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes"]
 
     def on_pre_enter(self, *args):
+<<<<<<< HEAD
+=======
+        app = App.get_running_app()
+        if app and hasattr(app, 'data_store'):
+            self.class_reminder_active = bool(getattr(app.data_store, 'class_notifications', True))
+>>>>>>> origin/jomar
         today_wd = datetime.date.today().weekday()
         if self.week_offset == 0:
             self.current_day_idx = min(today_wd, 4)
@@ -287,14 +388,30 @@ class ScheduleScreen(Screen):
             return
 
         is_today = (self.week_offset == 0 and self.current_day_idx == datetime.date.today().weekday())
+<<<<<<< HEAD
+=======
+        statuses, _, _ = classify_day_classes(classes) if is_today else ({}, None, None)
+        subject_map = {s.get('n', '').strip().lower(): s.get('n', '') for s in store.subjects if s.get('n')}
+        sec_hex = app.text_secondary_hex
+>>>>>>> origin/jomar
 
         for idx, c in enumerate(classes):
             tag_text = ""
             if is_today:
+<<<<<<< HEAD
                 if idx == 0:
                     tag_text = f" [color={green_hex}]· En curso[/color]"
                 elif idx == 1:
                     tag_text = f" [color={blue_hex}]· Próxima[/color]"
+=======
+                st = statuses.get(idx, 'unknown')
+                if st == 'ongoing':
+                    tag_text = f" [color={green_hex}]· En curso[/color]"
+                elif st == 'next':
+                    tag_text = f" [color={blue_hex}]· Próxima[/color]"
+                elif st == 'finished':
+                    tag_text = f" [color={sec_hex}]· Finalizada[/color]"
+>>>>>>> origin/jomar
 
             card = BoxLayout(orientation='vertical', size_hint_y=None, height='86dp', padding=[14, 10], spacing=4)
             with card.canvas.before:
@@ -335,7 +452,43 @@ class ScheduleScreen(Screen):
             btn_click.bind(on_release=lambda x, i=idx: self.open_class_modal(i))
             rl.add_widget(card)
             rl.add_widget(btn_click)
+
+            matched_subj = subject_map.get(c.get('n', '').strip().lower())
+            if matched_subj:
+                from kivy.metrics import dp
+                btn_notes = Button(
+                    text="[font=MaterialIcons]\ue873[/font] Notas",
+                    markup=True,
+                    font_size='11sp',
+                    bold=True,
+                    size_hint=(None, None),
+                    size=(dp(72), dp(26)),
+                    pos_hint={'right': 0.97, 'top': 0.90},
+                    background_normal='',
+                    background_down='',
+                    background_color=(0, 0, 0, 0),
+                    color=accent_b
+                )
+                with btn_notes.canvas.before:
+                    from kivy.graphics import Color, RoundedRectangle, Line
+                    Color(*app.btn_pressed)
+                    rn = RoundedRectangle(pos=btn_notes.pos, size=btn_notes.size, radius=[dp(8)])
+                    Color(*card_border)
+                    ln = Line(rounded_rectangle=[btn_notes.x, btn_notes.y, btn_notes.width, btn_notes.height, dp(8)], width=1)
+                    btn_notes.bind(
+                        pos=lambda obj, val, r=rn, l=ln: (setattr(r, 'pos', val), setattr(l, 'rounded_rectangle', [obj.x, obj.y, obj.width, obj.height, dp(8)])),
+                        size=lambda obj, val, r=rn, l=ln: (setattr(r, 'size', val), setattr(l, 'rounded_rectangle', [obj.x, obj.y, obj.width, obj.height, dp(8)]))
+                    )
+                btn_notes.bind(on_release=lambda x, sname=matched_subj: self.open_subject_detail(sname))
+                rl.add_widget(btn_notes)
+
             container.add_widget(rl)
+
+    def open_subject_detail(self, subject_name):
+        app = App.get_running_app()
+        if app and hasattr(app, 'data_store'):
+            app.data_store.active_subject = subject_name
+            app.go_screen('detail')
 
     def open_class_modal(self, class_index=-1):
         modal = ClassModal(
@@ -372,10 +525,25 @@ class ScheduleScreen(Screen):
                 App.get_running_app().show_toast(f"Clase '{removed.get('n', '')}' eliminada")
                 self.refresh_classes()
 
+<<<<<<< HEAD
     def toggle_reminder(self):
         self.class_reminder_active = not self.class_reminder_active
         msg = "Recordatorios de clase activados (30 min antes)" if self.class_reminder_active else "Recordatorios de clase desactivados"
         App.get_running_app().show_toast(msg)
+=======
+    def toggle_reminder(self, is_active=None):
+        new_val = (not self.class_reminder_active) if is_active is None else bool(is_active)
+        if new_val == self.class_reminder_active:
+            return
+        self.class_reminder_active = new_val
+        app = App.get_running_app()
+        if app and hasattr(app, 'data_store'):
+            app.data_store.class_notifications = self.class_reminder_active
+            app.data_store.save_data()
+        msg = "Recordatorios de clase activados (30 min antes)" if self.class_reminder_active else "Recordatorios de clase desactivados"
+        if app:
+            app.show_toast(msg)
+>>>>>>> origin/jomar
 
     def go_import(self):
         App.get_running_app().go_screen('import_schedule')

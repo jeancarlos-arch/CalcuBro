@@ -1,3 +1,5 @@
+import datetime
+import re
 from kivy.uix.screenmanager import Screen
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
@@ -7,6 +9,10 @@ from kivy.uix.textinput import TextInput
 from kivy.uix.modalview import ModalView
 from kivy.app import App
 from kivy.properties import BooleanProperty
+<<<<<<< HEAD
+=======
+from services.notifications import parse_reminder_datetime
+>>>>>>> origin/jomar
 
 
 def make_rounded_btn(text, bg_color, text_color=None, height='44dp', bold=True):
@@ -314,6 +320,7 @@ class RemindScreen(Screen):
         modal.open()
 
     def save_reminder(self, idx, title, desc, is_on, minutes):
+<<<<<<< HEAD
         store = App.get_running_app().data_store
         obj = {'t': title, 'd': desc, 'on': is_on, 'm': minutes}
         if 0 <= idx < len(store.reminders):
@@ -323,6 +330,22 @@ class RemindScreen(Screen):
             store.reminders.insert(0, obj)
             App.get_running_app().show_toast(f"Recordatorio '{title}' creado")
         store.save_data()
+=======
+        app = App.get_running_app()
+        store = app.data_store
+        obj = {'t': title, 'd': desc, 'on': is_on, 'm': minutes}
+        if 0 <= idx < len(store.reminders):
+            store.reminders[idx] = obj
+            app.show_toast(f"Recordatorio '{title}' actualizado")
+        else:
+            store.reminders.insert(0, obj)
+            app.show_toast(f"Recordatorio '{title}' creado")
+        store.save_data()
+        if hasattr(app, '_notified_keys'):
+            app._notified_keys = {k for k in app._notified_keys if not (k[0] == 'rem' and k[1] == title)}
+        if hasattr(app, 'check_due_notifications'):
+            app.check_due_notifications()
+>>>>>>> origin/jomar
         self.refresh_reminders()
 
     def delete_reminder(self, idx):

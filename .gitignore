@@ -12,9 +12,19 @@ __pycache__/
 # Archivos de compilaciÃƒÆ’Ã‚Â³n de Kivy / Buildozer (si aplica mÃƒÆ’Ã‚Â¡s adelante)
 bin/
 *.spec
+<<<<<<< HEAD
 # Datos locales
 calcubro_data.json
 studymate_data.json
 .venv/
 .env
 *.pyc
+=======
+!buildozer.spec
+
+# Datos locales
+calcubro_data.json
+studymate_data.json
+notified_keys.json
+assets/user_bg.*
+>>>>>>> origin/jomar

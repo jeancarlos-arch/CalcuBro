@@ -14,11 +14,22 @@ from kivy.core.window import Window
 from kivy.core.text import LabelBase
 from kivy.uix.screenmanager import ScreenManager, SlideTransition
 from kivy.uix.floatlayout import FloatLayout
+<<<<<<< HEAD
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.relativelayout import RelativeLayout
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.label import Label
 from kivy.properties import StringProperty, ColorProperty, BooleanProperty, NumericProperty
+=======
+from kivy.uix.image import Image
+from kivy.uix.label import Label
+from kivy.properties import StringProperty, ColorProperty, BooleanProperty, NumericProperty
+from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.relativelayout import RelativeLayout
+from kivy.uix.behaviors import ButtonBehavior
+from kivy.uix.label import Label
+from kivy.properties import StringProperty, ColorProperty, BooleanProperty, NumericProperty
+>>>>>>> origin/jomar
 from kivy.animation import Animation
 from kivy.metrics import dp
 from kivy.factory import Factory
@@ -381,7 +392,10 @@ GLOBAL_KV = """
         size_hint: (1, 1)
         on_release:
             root.active = not root.active
+<<<<<<< HEAD
             root.dispatch('on_active', root.active)
+=======
+>>>>>>> origin/jomar
 
 <CustomProgressBar@Widget>:
     value: 0
@@ -618,6 +632,13 @@ class DataStore:
 
         # Preferencia de tema ('dark' u 'light')
         self.theme = "dark"
+<<<<<<< HEAD
+=======
+        self.custom_primary_color = None
+        self.custom_primary_text = None
+        self.custom_bg_image = ""
+        self.bg_overlay_alpha = 0.68
+>>>>>>> origin/jomar
 
         # Materias del semestre
         self.subjects = []
@@ -630,6 +651,10 @@ class DataStore:
 
         # Notificaciones y configuraciones
         self.global_notifications = True
+<<<<<<< HEAD
+=======
+        self.class_notifications = True
+>>>>>>> origin/jomar
         self.mascot_enabled = True
         self.reminders = []
         self.diary_entries = []
@@ -653,9 +678,20 @@ class DataStore:
             'student_semester': self.student_semester,
             'is_logged_in': self.is_logged_in,
             'theme': self.theme,
+<<<<<<< HEAD
             'subjects': self.subjects,
             'schedule': self.schedule,
             'global_notifications': self.global_notifications,
+=======
+            'custom_primary_color': self.custom_primary_color,
+            'custom_primary_text': self.custom_primary_text,
+            'custom_bg_image': self.custom_bg_image,
+            'bg_overlay_alpha': self.bg_overlay_alpha,
+            'subjects': self.subjects,
+            'schedule': self.schedule,
+            'global_notifications': self.global_notifications,
+            'class_notifications': self.class_notifications,
+>>>>>>> origin/jomar
             'mascot_enabled': self.mascot_enabled,
             'reminders': self.reminders,
             'diary_entries': self.diary_entries
@@ -680,9 +716,20 @@ class DataStore:
             self.student_semester = data.get('student_semester', '')
             self.is_logged_in = data.get('is_logged_in', bool(self.student_name))
             self.theme = data.get('theme', 'dark')
+<<<<<<< HEAD
             self.subjects = data.get('subjects', [])
             self.schedule = data.get('schedule', [[], [], [], [], []])
             self.global_notifications = data.get('global_notifications', True)
+=======
+            self.custom_primary_color = data.get('custom_primary_color', None)
+            self.custom_primary_text = data.get('custom_primary_text', None)
+            self.custom_bg_image = data.get('custom_bg_image', '')
+            self.bg_overlay_alpha = float(data.get('bg_overlay_alpha', 0.68))
+            self.subjects = data.get('subjects', [])
+            self.schedule = data.get('schedule', [[], [], [], [], []])
+            self.global_notifications = data.get('global_notifications', True)
+            self.class_notifications = data.get('class_notifications', True)
+>>>>>>> origin/jomar
             self.mascot_enabled = data.get('mascot_enabled', True)
             self.reminders = data.get('reminders', [])
             self.diary_entries = data.get('diary_entries', [])
@@ -773,6 +820,12 @@ class StudyMateApp(App):
 
     # Propiedades reactivas de colores para bind en .kv
     bg_color = ColorProperty(DARK_THEME['bg_color'])
+<<<<<<< HEAD
+=======
+    screen_bg_color = ColorProperty(DARK_THEME['bg_color'])
+    bg_image = StringProperty("")
+    bg_overlay_alpha = NumericProperty(0.68)
+>>>>>>> origin/jomar
     card_color = ColorProperty(DARK_THEME['card_color'])
     card_border = ColorProperty(DARK_THEME['card_border'])
     primary_color = ColorProperty(DARK_THEME['primary_color'])
@@ -801,6 +854,10 @@ class StudyMateApp(App):
         super().__init__(**kwargs)
         self.data_store = DataStore()
         self.history_stack = []
+<<<<<<< HEAD
+=======
+        self._notified_keys = set()
+>>>>>>> origin/jomar
         self._last_tip_idx = -1
 
     def get_mascot_source(self, pose='cool'):
@@ -883,8 +940,17 @@ class StudyMateApp(App):
             if os.path.exists(file_path):
                 Builder.load_file(file_path)
 
-        # Contenedor raíz con ScreenManager y Toast flotante
+        # Contenedor raíz con imagen de fondo global, ScreenManager y Toast flotante
         self.root_layout = FloatLayout()
+
+        self.bg_image_widget = Image(
+            source="",
+            fit_mode="cover",
+            size_hint=(1, 1),
+            opacity=0
+        )
+        self.bind(bg_image=self._on_bg_image_prop)
+        self.root_layout.add_widget(self.bg_image_widget)
 
         self.sm = ScreenManager(transition=SlideTransition())
         self.sm.add_widget(WelcomeScreen(name='welcome'))
@@ -905,14 +971,17 @@ class StudyMateApp(App):
         # Widget Toast para mensajes emergentes
         self.toast_label = Label(
             text="",
-            size_hint=(0.85, None),
-            height='44dp',
+            size_hint=(0.88, None),
+            height='48dp',
             pos_hint={'center_x': 0.5, 'y': 0.11},
             color=(0.063, 0.094, 0.153, 1),
             font_size='13sp',
             bold=True,
+            halign='center',
+            valign='middle',
             opacity=0
         )
+        self.toast_label.bind(size=lambda inst, val: setattr(inst, 'text_size', (val[0] - 20, val[1])))
         with self.toast_label.canvas.before:
             from kivy.graphics import Color, RoundedRectangle
             self.toast_color = Color(0.224, 0.788, 0.541, 0)
@@ -924,10 +993,33 @@ class StudyMateApp(App):
 
         self.root_layout.add_widget(self.toast_label)
 
+<<<<<<< HEAD
         # Aplicar el tema guardado en el DataStore
         saved_theme = getattr(self.data_store, 'theme', 'dark')
         self.apply_theme(saved_theme)
 
+=======
+        # Aplicar el tema y la imagen de fondo guardados en el DataStore
+        saved_bg = getattr(self.data_store, 'custom_bg_image', '')
+        self.bg_overlay_alpha = float(getattr(self.data_store, 'bg_overlay_alpha', 0.68))
+        if saved_bg and os.path.exists(saved_bg):
+            self.bg_image = saved_bg
+        saved_theme = getattr(self.data_store, 'theme', 'dark')
+        self.apply_theme(saved_theme)
+
+        # Solicitar permiso de notificaciones (Android 13+) e iniciar servicio en segundo plano
+        from services.notifications import (
+            request_android_notification_permission,
+            start_android_notification_service,
+        )
+        request_android_notification_permission()
+        start_android_notification_service(self.data_store.DATA_FILE)
+
+        # Iniciar verificación periódica de recordatorios y próximas clases
+        Clock.schedule_once(self.check_due_notifications, 2.0)
+        Clock.schedule_interval(self.check_due_notifications, 30.0)
+
+>>>>>>> origin/jomar
         return self.root_layout
 
     def apply_theme(self, theme_name):
@@ -961,6 +1053,21 @@ class StudyMateApp(App):
         self.orange_color_hex = palette['orange_color_hex']
 
         Window.clearcolor = palette['bg_color']
+<<<<<<< HEAD
+=======
+        self._update_screen_bg_color()
+
+        # Si existen colores personalizados definidos por el usuario, mantenerlos activos
+        if hasattr(self, 'data_store') and self.data_store:
+            if getattr(self.data_store, 'custom_primary_color', None):
+                c = self.data_store.custom_primary_color
+                self.primary_color = (c[0], c[1], c[2], c[3] if len(c) > 3 else 1.0)
+                r, g, b = self.primary_color[:3]
+                self.primary_color_hex = f"{int(round(r*255)):02x}{int(round(g*255)):02x}{int(round(b*255)):02x}"
+            if getattr(self.data_store, 'custom_primary_text', None):
+                t = self.data_store.custom_primary_text
+                self.primary_text = (t[0], t[1], t[2], t[3] if len(t) > 3 else 1.0)
+>>>>>>> origin/jomar
 
         if hasattr(self, 'data_store') and self.data_store:
             self.data_store.theme = theme_name
@@ -974,6 +1081,98 @@ class StudyMateApp(App):
         self.apply_theme(new_theme)
         return new_theme
 
+<<<<<<< HEAD
+=======
+    def set_custom_primary_colors(self, box_color, text_color):
+        """Establece y persiste colores personalizados para los recuadros de énfasis y su tipografía."""
+        b_rgba = (box_color[0], box_color[1], box_color[2], box_color[3] if len(box_color) > 3 else 1.0)
+        t_rgba = (text_color[0], text_color[1], text_color[2], text_color[3] if len(text_color) > 3 else 1.0)
+        self.primary_color = b_rgba
+        self.primary_text = t_rgba
+        r, g, b = b_rgba[:3]
+        self.primary_color_hex = f"{int(round(r*255)):02x}{int(round(g*255)):02x}{int(round(b*255)):02x}"
+
+        if hasattr(self, 'data_store') and self.data_store:
+            self.data_store.custom_primary_color = list(b_rgba)
+            self.data_store.custom_primary_text = list(t_rgba)
+            self.data_store.save_data()
+
+        # Refrescar pantallas
+        if hasattr(self, 'sm') and self.sm:
+            for screen in self.sm.screens:
+                for meth in ('refresh_dashboard', 'refresh_subjects', 'refresh_classes', 'refresh_reminders', 'refresh_diary', 'refresh_progress', 'rebuild_grades_ui', 'refresh_view'):
+                    if hasattr(screen, meth):
+                        try:
+                            getattr(screen, meth)()
+                        except Exception:
+                            pass
+
+    def reset_custom_primary_colors(self):
+        """Restaura los colores predeterminados del tema actual para los recuadros y texto."""
+        if hasattr(self, 'data_store') and self.data_store:
+            self.data_store.custom_primary_color = None
+            self.data_store.custom_primary_text = None
+            self.data_store.save_data()
+        self.apply_theme(self.current_theme)
+
+    def _on_bg_image_prop(self, instance, value):
+        if hasattr(self, 'bg_image_widget'):
+            if value and os.path.exists(value):
+                self.bg_image_widget.source = value
+                self.bg_image_widget.reload()
+                self.bg_image_widget.opacity = 1
+            else:
+                self.bg_image_widget.source = ""
+                self.bg_image_widget.opacity = 0
+        self._update_screen_bg_color()
+
+    def _update_screen_bg_color(self):
+        """Usa fondo sólido cuando no hay imagen y tinte semitransparente cuando hay foto de fondo."""
+        r, g, b = self.bg_color[:3]
+        if self.bg_image and os.path.exists(self.bg_image):
+            self.screen_bg_color = (r, g, b, float(self.bg_overlay_alpha))
+        else:
+            self.screen_bg_color = (r, g, b, 1.0)
+
+    def set_bg_image(self, image_path):
+        """Copia la imagen elegida a assets/ y la aplica como fondo global persistente."""
+        if not image_path or not os.path.exists(image_path):
+            return False
+        import shutil
+        assets_dir = os.path.join(base_dir, 'assets')
+        os.makedirs(assets_dir, exist_ok=True)
+        _, ext = os.path.splitext(image_path)
+        ext = ext.lower() if ext else '.png'
+        dest_path = os.path.join(assets_dir, f'user_bg{ext}')
+        try:
+            if os.path.abspath(image_path) != os.path.abspath(dest_path):
+                shutil.copy2(image_path, dest_path)
+        except Exception:
+            dest_path = image_path
+
+        self.bg_image = dest_path
+        if hasattr(self, 'data_store') and self.data_store:
+            self.data_store.custom_bg_image = dest_path
+            self.data_store.save_data()
+        return True
+
+    def set_bg_overlay_alpha(self, alpha):
+        """Ajusta la opacidad del filtro sobre la imagen de fondo para legibilidad."""
+        self.bg_overlay_alpha = max(0.15, min(0.92, float(alpha)))
+        self._update_screen_bg_color()
+        if hasattr(self, 'data_store') and self.data_store:
+            self.data_store.bg_overlay_alpha = float(self.bg_overlay_alpha)
+            self.data_store.save_data()
+
+    def clear_bg_image(self):
+        """Quita la imagen de fondo personalizada y vuelve al fondo sólido del tema."""
+        self.bg_image = ""
+        if hasattr(self, 'data_store') and self.data_store:
+            self.data_store.custom_bg_image = ""
+            self.data_store.save_data()
+        self._update_screen_bg_color()
+
+>>>>>>> origin/jomar
     def go_screen(self, screen_name, clear_history=False, direction='left'):
         if clear_history:
             self.history_stack.clear()
@@ -993,12 +1192,40 @@ class StudyMateApp(App):
         else:
             self.go_screen('home', clear_history=True, direction=direction)
 
-    def show_toast(self, message):
+    def check_due_notifications(self, dt=0, now=None):
+        """Revisa recordatorios activos y próximas clases del día para disparar avisos en la app."""
+        if not hasattr(self, 'data_store') or not self.data_store:
+            return
+
+        from services.notifications import collect_due_notifications
+
+        alerts = collect_due_notifications(
+            global_notifications=self.data_store.global_notifications,
+            class_notifications=getattr(self.data_store, 'class_notifications', True),
+            reminders=self.data_store.reminders,
+            schedule=self.data_store.schedule,
+            notified_keys=self._notified_keys,
+            now=now,
+        )
+        for title, msg in alerts:
+            self.trigger_notification_alert(title, msg)
+
+    def trigger_notification_alert(self, title, message):
+        """Muestra el aviso dentro de la app; en Android la notificación nativa la envía el servicio."""
+        from kivy.utils import platform
+        from services.notifications import send_native_notification
+
+        if hasattr(self, 'toast_label'):
+            self.show_toast(message, duration=4.5)
+        if platform != 'android':
+            send_native_notification(title, message)
+
+    def show_toast(self, message, duration=1.8):
         self.toast_label.text = message
         self.toast_label.opacity = 1
         self.toast_color.a = 1
         Clock.unschedule(self._hide_toast)
-        Clock.schedule_once(self._hide_toast, 1.8)
+        Clock.schedule_once(self._hide_toast, duration)
 
     def _hide_toast(self, dt):
         self.toast_label.opacity = 0
