@@ -201,18 +201,20 @@
                     markup: True
                     on_release: root.open_class_modal(-1)
 
-                # Botón Importar Foto con estilo redondeado y borde sutil
+                # Botón Importar Foto
                 Button:
                     size_hint_y: None
-                    height: '56dp'
+                    height: '66dp'
                     background_normal: ''
                     background_down: ''
                     background_color: (0, 0, 0, 0)
                     color: app.accent_blue
                     bold: True
-                    text: f"[size=18sp][font=MaterialIcons][/font][/size]   Importar foto del horario\\n[size=11sp][color={app.text_secondary_hex}]Reconocimiento automático y revisión[/color][/size]"
+                    text: f"[size=15sp]Importar foto del horario[/size]\n[size=11sp][color={app.text_secondary_hex}]Reconocimiento automático y revisión[/color][/size]"
                     markup: True
                     halign: 'center'
+                    valign: 'middle'
+                    text_size: self.width - dp(20), self.height - dp(8)
                     canvas.before:
                         Color:
                             rgba: app.btn_pressed if self.state == 'down' else app.card_color
@@ -226,6 +228,32 @@
                             rounded_rectangle: [self.x, self.y, self.width, self.height, dp(14)]
                             width: dp(1)
                     on_release: root.go_import()
+                
+                # Botón Vaciar horario semanal
+                Button:
+                    text: "[font=MaterialIcons][/font]  Vaciar horario semanal"
+                    markup: True
+                    size_hint_y: None
+                    height: '46dp'
+                    background_normal: ''
+                    background_down: ''
+                    background_color: (0, 0, 0, 0)
+                    color: app.orange_color
+                    font_size: '13sp'
+                    bold: True
+                    canvas.before:
+                        Color:
+                            rgba: app.card_color
+                        RoundedRectangle:
+                            pos: self.pos
+                            size: self.size
+                            radius: [dp(12)]
+                        Color:
+                            rgba: app.card_border
+                        Line:
+                            rounded_rectangle: (self.x, self.y, self.width, self.height, dp(12))
+                            width: dp(1)
+                    on_release: root.confirm_clear_week()
 
                 # Tarjeta Notificaciones de clase
                 DarkCard:

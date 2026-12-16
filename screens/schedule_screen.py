@@ -1,3 +1,4 @@
+
 import datetime
 import re
 from kivy.uix.screenmanager import Screen
@@ -13,19 +14,14 @@ from services.notifications import parse_time_range
 
 
 def classify_day_classes(classes, now_minutes=None):
-    """Clasifica las clases del día según la hora actual.
-
-    Retorna (statuses, active_idx, next_idx), donde:
-    - statuses: dict {idx: 'ongoing' | 'next' | 'finished' | 'unknown'}
-    - active_idx: índice de la clase en curso o la próxima por iniciar (o None si ya terminaron)
-    - next_idx: índice de la clase inmediatamente posterior a active_idx (o None)
-    """
+    """Clasifica las clases del día según la hora actual."""
     if now_minutes is None:
         now = datetime.datetime.now()
         now_minutes = now.hour * 60 + now.minute
 
     statuses = {}
     parsed = []
+
     for idx, cls in enumerate(classes):
         rng = parse_time_range(cls.get('h', ''))
         parsed.append((idx, rng))
@@ -33,10 +29,13 @@ def classify_day_classes(classes, now_minutes=None):
 
     ongoing_indices = []
     upcoming_items = []
+
     for idx, rng in parsed:
         if rng is None:
             continue
+
         start_m, end_m = rng
+
         if start_m <= now_minutes < end_m:
             statuses[idx] = 'ongoing'
             ongoing_indices.append((start_m, idx))
@@ -49,8 +48,7 @@ def classify_day_classes(classes, now_minutes=None):
     ongoing_indices.sort(key=lambda item: item[0])
 
     if upcoming_items:
-        first_up_idx = upcoming_items[0][1]
-        statuses[first_up_idx] = 'next'
+        statuses[upcoming_items[0][1]] = 'next'
 
     if ongoing_indices:
         active_idx = ongoing_indices[0][1]
@@ -59,8 +57,8 @@ def classify_day_classes(classes, now_minutes=None):
         active_idx = upcoming_items[0][1]
         next_idx = upcoming_items[1][1] if len(upcoming_items) > 1 else None
     else:
-        # Si ninguna clase tiene horario parseable, caer al primero como fallback
         has_any_parsed = any(rng is not None for _, rng in parsed)
+
         if not has_any_parsed and classes:
             active_idx = 0
             next_idx = 1 if len(classes) > 1 else None
@@ -74,30 +72,47 @@ def classify_day_classes(classes, now_minutes=None):
 def make_rounded_btn(text, bg_color, text_color=None, height='44dp', bold=True):
     """Crea un botón con esquinas redondeadas usando canvas."""
     from kivy.metrics import dp
+
     app = App.get_running_app()
+
     if text_color is None:
         text_color = app.primary_text if app else (0.063, 0.094, 0.153, 1)
+
     btn = Button(
-        text=text, size_hint_y=None, height=height,
-        background_normal='', background_down='',
+        text=text,
+        size_hint_y=None,
+        height=height,
+        background_normal='',
+        background_down='',
         background_color=(0, 0, 0, 0),
-        color=text_color, bold=bold, font_size='14sp'
+        color=text_color,
+        bold=bold,
+        font_size='14sp'
     )
+
     from kivy.graphics import Color, RoundedRectangle
+
     with btn.canvas.before:
-        c = Color(*bg_color)
-        r = RoundedRectangle(pos=btn.pos, size=btn.size, radius=[dp(12)])
-        btn.bind(pos=lambda obj, val, _r=r: setattr(_r, 'pos', val),
-                 size=lambda obj, val, _r=r: setattr(_r, 'size', val))
+        Color(*bg_color)
+        rect = RoundedRectangle(pos=btn.pos, size=btn.size, radius=[dp(12)])
+
+        btn.bind(
+            pos=lambda obj, val, r=rect: setattr(r, 'pos', val),
+            size=lambda obj, val, r=rect: setattr(r, 'size', val)
+        )
+
     return btn
 
 
 class ClassModal(ModalView):
+
     def __init__(self, day_index, class_index, on_save_cb, on_delete_cb=None, **kwargs):
         super().__init__(**kwargs)
+
         self.size_hint = (0.9, 0.7)
         self.auto_dismiss = True
         self.background_color = (0, 0, 0, 0.75)
+
         self.day_index = day_index
         self.class_index = class_index
         self.on_save_cb = on_save_cb
@@ -106,8 +121,10 @@ class ClassModal(ModalView):
         app = App.get_running_app()
         store = app.data_store if app else None
         class_data = {}
+
         if store and 0 <= day_index < len(store.schedule):
             day_classes = store.schedule[day_index]
+
             if 0 <= class_index < len(day_classes):
                 class_data = day_classes[class_index]
 
@@ -122,71 +139,156 @@ class ClassModal(ModalView):
         accent_b = app.accent_blue if app else (0.545, 0.718, 1.0, 1)
 
         root = BoxLayout(orientation='vertical', padding=16, spacing=10)
+
         with root.canvas.before:
             from kivy.graphics import Color, RoundedRectangle, Line
+
             Color(*card_bg)
             rect = RoundedRectangle(pos=root.pos, size=root.size, radius=[14])
+
             Color(*card_border)
-            line = Line(rounded_rectangle=[root.x, root.y, root.width, root.height, 14], width=1)
+            line = Line(
+                rounded_rectangle=[root.x, root.y, root.width, root.height, 14],
+                width=1
+            )
+
             def update_root(obj, val, r=rect, l=line):
                 r.pos = obj.pos
                 r.size = obj.size
                 l.rounded_rectangle = [obj.x, obj.y, obj.width, obj.height, 14]
+
             root.bind(pos=update_root, size=update_root)
 
         title = "Editar clase" if class_index >= 0 else "Agregar clase"
-        root.add_widget(Label(text=f"[b]{title}[/b]", markup=True, font_size='18sp', size_hint_y=None, height='32dp', color=text_p))
 
-        # Materia: con opción de seleccionar de materias registradas o escribir
-        subject_names = [s.get('n', '') for s in store.subjects if s.get('n')] if store else []
+        root.add_widget(Label(
+            text=f"[b]{title}[/b]",
+            markup=True,
+            font_size='18sp',
+            size_hint_y=None,
+            height='32dp',
+            color=text_p
+        ))
+
+        subject_names = [
+            s.get('n', '') for s in store.subjects if s.get('n')
+        ] if store else []
+
         if subject_names:
-            root.add_widget(Label(text="Seleccionar de tus materias:", size_hint_y=None, height='18dp', halign='left', color=text_s))
-            default_sp = class_data.get('n', '') if class_data.get('n') in subject_names else "Elegir de tus materias..."
-            self.sp_subject = Spinner(text=default_sp, values=subject_names, size_hint_y=None, height='38dp', background_color=card_bg, color=text_p)
-            self.sp_subject.bind(text=lambda inst, val: setattr(self.txt_name, 'text', val) if val in subject_names else None)
+            root.add_widget(Label(
+                text="Seleccionar de tus materias:",
+                size_hint_y=None,
+                height='18dp',
+                halign='left',
+                color=text_s
+            ))
+
+            default_sp = (
+                class_data.get('n', '')
+                if class_data.get('n') in subject_names
+                else "Elegir de tus materias..."
+            )
+
+            self.sp_subject = Spinner(
+                text=default_sp,
+                values=subject_names,
+                size_hint_y=None,
+                height='38dp',
+                background_color=card_bg,
+                color=text_p
+            )
+
+            self.sp_subject.bind(
+                text=lambda inst, val: setattr(self.txt_name, 'text', val)
+                if val in subject_names else None
+            )
+
             root.add_widget(self.sp_subject)
 
-        root.add_widget(Label(text="Nombre de la materia *", size_hint_y=None, height='18dp', halign='left', color=text_s))
-        init_name = str(class_data.get('n', ''))
+        root.add_widget(Label(
+            text="Nombre de la materia *",
+            size_hint_y=None,
+            height='18dp',
+            halign='left',
+            color=text_s
+        ))
+
         self.txt_name = TextInput(
-            text=init_name,
+            text=str(class_data.get('n', '')),
             hint_text="Ej: Programación II",
-            multiline=False, size_hint_y=None, height='38dp',
-            background_normal='', background_color=input_bg,
-            foreground_color=text_p, cursor_color=accent_b
+            multiline=False,
+            size_hint_y=None,
+            height='38dp',
+            background_normal='',
+            background_color=input_bg,
+            foreground_color=text_p,
+            cursor_color=accent_b
         )
+
         root.add_widget(self.txt_name)
 
-        root.add_widget(Label(text="Horario (ej: 08:00 – 10:00) *", size_hint_y=None, height='18dp', halign='left', color=text_s))
+        root.add_widget(Label(
+            text="Horario (ej: 08:00 – 10:00) *",
+            size_hint_y=None,
+            height='18dp',
+            halign='left',
+            color=text_s
+        ))
+
         self.txt_time = TextInput(
             text=str(class_data.get('h', '08:00 – 10:00')),
             hint_text="08:00 – 10:00",
-            multiline=False, size_hint_y=None, height='38dp',
-            background_normal='', background_color=input_bg,
-            foreground_color=text_p, cursor_color=accent_b
+            multiline=False,
+            size_hint_y=None,
+            height='38dp',
+            background_normal='',
+            background_color=input_bg,
+            foreground_color=text_p,
+            cursor_color=accent_b
         )
+
         root.add_widget(self.txt_time)
 
-        root.add_widget(Label(text="Aula o enlace virtual", size_hint_y=None, height='18dp', halign='left', color=text_s))
+        root.add_widget(Label(
+            text="Aula o enlace virtual",
+            size_hint_y=None,
+            height='18dp',
+            halign='left',
+            color=text_s
+        ))
+
         self.txt_room = TextInput(
             text=str(class_data.get('a', 'Aula 101')),
             hint_text="Ej: Lab 3, Aula B-204, Zoom",
-            multiline=False, size_hint_y=None, height='38dp',
-            background_normal='', background_color=input_bg,
-            foreground_color=text_p, cursor_color=accent_b
+            multiline=False,
+            size_hint_y=None,
+            height='38dp',
+            background_normal='',
+            background_color=input_bg,
+            foreground_color=text_p,
+            cursor_color=accent_b
         )
+
         root.add_widget(self.txt_room)
 
-        btn_save = make_rounded_btn("Guardar clase", primary_c, primary_txt, height='44dp')
+        btn_save = make_rounded_btn(
+            "Guardar clase", primary_c, primary_txt, height='44dp'
+        )
         btn_save.bind(on_release=self.save)
         root.add_widget(btn_save)
 
         if class_index >= 0:
-            btn_del = make_rounded_btn("Eliminar clase", card_bg, orange_c, height='40dp', bold=False)
+            btn_del = make_rounded_btn(
+                "Eliminar clase", card_bg, orange_c,
+                height='40dp', bold=False
+            )
             btn_del.bind(on_release=self.delete)
             root.add_widget(btn_del)
 
-        btn_cancel = make_rounded_btn("Cancelar", card_bg, accent_b, height='40dp', bold=False)
+        btn_cancel = make_rounded_btn(
+            "Cancelar", card_bg, accent_b,
+            height='40dp', bold=False
+        )
         btn_cancel.bind(on_release=self.dismiss)
         root.add_widget(btn_cancel)
 
@@ -196,22 +298,32 @@ class ClassModal(ModalView):
         name = self.txt_name.text.strip()
         time_str = self.txt_time.text.strip()
         room = self.txt_room.text.strip()
+
         if not name or not time_str:
-            App.get_running_app().show_toast("Materia y horario son obligatorios")
+            App.get_running_app().show_toast(
+                "Materia y horario son obligatorios"
+            )
             return
+
         if self.on_save_cb:
-            self.on_save_cb(self.day_index, self.class_index, name, time_str, room)
+            self.on_save_cb(
+                self.day_index, self.class_index,
+                name, time_str, room
+            )
+
         self.dismiss()
 
     def delete(self, *args):
         if self.on_delete_cb:
             self.on_delete_cb(self.day_index, self.class_index)
+
         self.dismiss()
 
 
 class ScheduleScreen(Screen):
+
     week_range_text = StringProperty("")
-    current_day_idx = NumericProperty(0)  # 0: Lun, 1: Mar, 2: Mie, 3: Jue, 4: Vie
+    current_day_idx = NumericProperty(0)
     class_reminder_active = BooleanProperty(True)
 
     d0_text = StringProperty("Lun\n--")
@@ -223,15 +335,23 @@ class ScheduleScreen(Screen):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.week_offset = 0
-        self.day_names = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes"]
+        self.day_names = [
+            "Lunes", "Martes", "Miércoles", "Jueves", "Viernes"
+        ]
 
     def on_pre_enter(self, *args):
         app = App.get_running_app()
+
         if app and hasattr(app, 'data_store'):
-            self.class_reminder_active = bool(getattr(app.data_store, 'class_notifications', True))
+            self.class_reminder_active = bool(
+                getattr(app.data_store, 'class_notifications', True)
+            )
+
         today_wd = datetime.date.today().weekday()
+
         if self.week_offset == 0:
             self.current_day_idx = min(today_wd, 4)
+
         self.update_week_text()
         self.refresh_classes()
 
@@ -242,7 +362,11 @@ class ScheduleScreen(Screen):
         return monday
 
     def update_week_text(self):
-        months_es = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+        months_es = [
+            "ene", "feb", "mar", "abr", "may", "jun",
+            "jul", "ago", "sep", "oct", "nov", "dic"
+        ]
+
         mon = self.get_monday_of_current_view()
         fri = mon + datetime.timedelta(days=4)
 
@@ -250,12 +374,17 @@ class ScheduleScreen(Screen):
         m_str2 = months_es[fri.month - 1]
 
         if mon.month == fri.month:
-            self.week_range_text = f"{mon.day} – {fri.day} {m_str1} {mon.year}"
+            self.week_range_text = (
+                f"{mon.day} – {fri.day} {m_str1} {mon.year}"
+            )
         else:
-            self.week_range_text = f"{mon.day} {m_str1} – {fri.day} {m_str2} {mon.year}"
+            self.week_range_text = (
+                f"{mon.day} {m_str1} – {fri.day} {m_str2} {mon.year}"
+            )
 
         d_names = ["Lun", "Mar", "Mié", "Jue", "Vie"]
         chips_texts = []
+
         for i in range(5):
             d_date = mon + datetime.timedelta(days=i)
             chips_texts.append(f"{d_names[i]}\n{d_date.day}")
@@ -282,13 +411,16 @@ class ScheduleScreen(Screen):
 
     def refresh_classes(self):
         app = App.get_running_app()
+
         if not app or not hasattr(app, 'data_store'):
             return
 
         store = app.data_store
         container = self.ids.get('classes_container')
+
         if not container:
             return
+
         container.clear_widgets()
 
         if 0 <= self.current_day_idx < len(store.schedule):
@@ -306,26 +438,64 @@ class ScheduleScreen(Screen):
 
         if not classes:
             from kivy.factory import Factory
-            from kivy.metrics import dp
+
             day_name = self.day_names[self.current_day_idx]
             has_any_class = any(bool(day_list) for day_list in store.schedule)
 
-            empty_box = BoxLayout(orientation='vertical', size_hint_y=None, padding=[14, 12], spacing=6)
+            empty_box = BoxLayout(
+                orientation='vertical',
+                size_hint_y=None,
+                padding=[14, 12],
+                spacing=6
+            )
             empty_box.bind(minimum_height=empty_box.setter('height'))
+
             with empty_box.canvas.before:
                 from kivy.graphics import Color, RoundedRectangle, Line
+
                 Color(*card_bg)
-                r_c = RoundedRectangle(pos=empty_box.pos, size=empty_box.size, radius=[12])
+                r_c = RoundedRectangle(
+                    pos=empty_box.pos,
+                    size=empty_box.size,
+                    radius=[12]
+                )
+
                 Color(*card_border)
-                l_c = Line(rounded_rectangle=[empty_box.x, empty_box.y, empty_box.width, empty_box.height, 12], width=1)
-                empty_box.bind(pos=lambda obj, val, r=r_c, l=l_c: (setattr(r, 'pos', val), setattr(l, 'rounded_rectangle', [obj.x, obj.y, obj.width, obj.height, 12])),
-                               size=lambda obj, val, r=r_c, l=l_c: (setattr(r, 'size', val), setattr(l, 'rounded_rectangle', [obj.x, obj.y, obj.width, obj.height, 12])))
+                l_c = Line(
+                    rounded_rectangle=[
+                        empty_box.x, empty_box.y,
+                        empty_box.width, empty_box.height, 12
+                    ],
+                    width=1
+                )
+
+                empty_box.bind(
+                    pos=lambda obj, val, r=r_c, l=l_c: (
+                        setattr(r, 'pos', val),
+                        setattr(l, 'rounded_rectangle', [
+                            obj.x, obj.y, obj.width, obj.height, 12
+                        ])
+                    ),
+                    size=lambda obj, val, r=r_c, l=l_c: (
+                        setattr(r, 'size', val),
+                        setattr(l, 'rounded_rectangle', [
+                            obj.x, obj.y, obj.width, obj.height, 12
+                        ])
+                    )
+                )
 
             if getattr(app, 'mascot_enabled', True) and app.get_mascot_source('sleep'):
                 if not has_any_class:
-                    sleep_msg = f"Aún no tienes clases en tu horario. Toca '+ Agregar clase' o importa una foto para comenzar."
+                    sleep_msg = (
+                        "Aún no tienes clases en tu horario. "
+                        "Toca '+ Agregar clase' o importa una foto para comenzar."
+                    )
                 else:
-                    sleep_msg = f"Hoy no hay clases el {day_name}. ¡Buen momento para descansar o repasar un poquito!"
+                    sleep_msg = (
+                        f"Hoy no hay clases el {day_name}. "
+                        "¡Buen momento para descansar o repasar un poquito!"
+                    )
+
                 banner = Factory.ChoclitoBanner(
                     pose='sleep',
                     message=sleep_msg,
@@ -333,32 +503,64 @@ class ScheduleScreen(Screen):
                     inside_card=True
                 )
                 empty_box.add_widget(banner)
+
             else:
-                lbl1 = Label(text=f"[b]Sin clases programadas para el {day_name}[/b]", markup=True,
-                             color=text_p, font_size='14sp', size_hint_y=None, height='24dp', halign='left')
+                lbl1 = Label(
+                    text=f"[b]Sin clases programadas para el {day_name}[/b]",
+                    markup=True,
+                    color=text_p,
+                    font_size='14sp',
+                    size_hint_y=None,
+                    height='24dp',
+                    halign='left'
+                )
                 lbl1.bind(size=lbl1.setter('text_size'))
+
                 sub_msg = (
                     "Toca '+ Agregar clase' para registrar tu horario de este día."
                     if has_any_class
                     else "Sin clases registradas. Toca '+ Agregar clase' o importa una foto de tu horario."
                 )
-                lbl2 = Label(text=sub_msg, color=text_s, font_size='12sp', size_hint_y=None, height='36dp', halign='left')
+
+                lbl2 = Label(
+                    text=sub_msg,
+                    color=text_s,
+                    font_size='12sp',
+                    size_hint_y=None,
+                    height='36dp',
+                    halign='left'
+                )
                 lbl2.bind(size=lbl2.setter('text_size'))
+
                 empty_box.add_widget(lbl1)
                 empty_box.add_widget(lbl2)
 
             container.add_widget(empty_box)
             return
 
-        is_today = (self.week_offset == 0 and self.current_day_idx == datetime.date.today().weekday())
-        statuses, _, _ = classify_day_classes(classes) if is_today else ({}, None, None)
-        subject_map = {s.get('n', '').strip().lower(): s.get('n', '') for s in store.subjects if s.get('n')}
+        is_today = (
+            self.week_offset == 0
+            and self.current_day_idx == datetime.date.today().weekday()
+        )
+
+        statuses, _, _ = (
+            classify_day_classes(classes)
+            if is_today else ({}, None, None)
+        )
+
+        subject_map = {
+            s.get('n', '').strip().lower(): s.get('n', '')
+            for s in store.subjects if s.get('n')
+        }
+
         sec_hex = app.text_secondary_hex
 
         for idx, c in enumerate(classes):
             tag_text = ""
+
             if is_today:
                 st = statuses.get(idx, 'unknown')
+
                 if st == 'ongoing':
                     tag_text = f" [color={green_hex}]· En curso[/color]"
                 elif st == 'next':
@@ -366,33 +568,82 @@ class ScheduleScreen(Screen):
                 elif st == 'finished':
                     tag_text = f" [color={sec_hex}]· Finalizada[/color]"
 
-            card = BoxLayout(orientation='vertical', size_hint_y=None, height='86dp', padding=[14, 10], spacing=4)
+            card = BoxLayout(
+                orientation='vertical',
+                size_hint_y=None,
+                height='86dp',
+                padding=[14, 10],
+                spacing=4
+            )
+
             with card.canvas.before:
                 from kivy.graphics import Color, RoundedRectangle, Line
+
                 Color(*card_bg)
-                r_bg = RoundedRectangle(pos=card.pos, size=card.size, radius=[12])
+                r_bg = RoundedRectangle(
+                    pos=card.pos,
+                    size=card.size,
+                    radius=[12]
+                )
+
                 Color(*card_border)
-                l_bg = Line(rounded_rectangle=[card.x, card.y, card.width, card.height, 12], width=1)
+                l_bg = Line(
+                    rounded_rectangle=[
+                        card.x, card.y, card.width, card.height, 12
+                    ],
+                    width=1
+                )
+
                 def _update_c(obj, val, r=r_bg, l=l_bg):
                     r.pos = obj.pos
                     r.size = obj.size
-                    l.rounded_rectangle = [obj.x, obj.y, obj.width, obj.height, 12]
+                    l.rounded_rectangle = [
+                        obj.x, obj.y, obj.width, obj.height, 12
+                    ]
+
                 card.bind(pos=_update_c, size=_update_c)
 
             top_row = BoxLayout(size_hint_y=None, height='20dp')
-            lbl_time = Label(text=f"[font=MaterialIcons][/font]  {c.get('h', '')}{tag_text}", markup=True,
-                             color=accent_b, font_size='12sp',
-                             halign='left', valign='middle')
+
+            lbl_time = Label(
+                text=f"[font=MaterialIcons][/font]  {c.get('h', '')}{tag_text}",
+                markup=True,
+                color=accent_b,
+                font_size='12sp',
+                halign='left',
+                valign='middle'
+            )
             lbl_time.bind(size=lbl_time.setter('text_size'))
             top_row.add_widget(lbl_time)
 
-            lbl_name = Label(text=f"[b]{c.get('n', '')}[/b]", markup=True, color=text_p,
-                             font_size='15sp', halign='left', valign='middle', size_hint_y=None, height='24dp')
+            lbl_name = Label(
+                text=f"[b]{c.get('n', '')}[/b]",
+                markup=True,
+                color=text_p,
+                font_size='15sp',
+                halign='left',
+                valign='middle',
+                size_hint_y=None,
+                height='24dp'
+            )
             lbl_name.bind(size=lbl_name.setter('text_size'))
 
-            room_str = f"[font=MaterialIcons][/font]  Aula: {c.get('a', '')}" if c.get('a') else "[font=MaterialIcons][/font]  Aula no especificada"
-            lbl_room = Label(text=room_str, markup=True, color=text_s,
-                             font_size='12sp', halign='left', valign='middle', size_hint_y=None, height='18dp')
+            room_str = (
+                f"[font=MaterialIcons][/font]  Aula: {c.get('a', '')}"
+                if c.get('a')
+                else "[font=MaterialIcons][/font]  Aula no especificada"
+            )
+
+            lbl_room = Label(
+                text=room_str,
+                markup=True,
+                color=text_s,
+                font_size='12sp',
+                halign='left',
+                valign='middle',
+                size_hint_y=None,
+                height='18dp'
+            )
             lbl_room.bind(size=lbl_room.setter('text_size'))
 
             card.add_widget(top_row)
@@ -400,15 +651,27 @@ class ScheduleScreen(Screen):
             card.add_widget(lbl_room)
 
             from kivy.uix.relativelayout import RelativeLayout
+
             rl = RelativeLayout(size_hint_y=None, height='86dp')
-            btn_click = Button(background_color=(0, 0, 0, 0), size_hint=(1, 1))
-            btn_click.bind(on_release=lambda x, i=idx: self.open_class_modal(i))
+
+            btn_click = Button(
+                background_color=(0, 0, 0, 0),
+                size_hint=(1, 1)
+            )
+            btn_click.bind(
+                on_release=lambda x, i=idx: self.open_class_modal(i)
+            )
+
             rl.add_widget(card)
             rl.add_widget(btn_click)
 
-            matched_subj = subject_map.get(c.get('n', '').strip().lower())
+            matched_subj = subject_map.get(
+                c.get('n', '').strip().lower()
+            )
+
             if matched_subj:
                 from kivy.metrics import dp
+
                 btn_notes = Button(
                     text="[font=MaterialIcons]\ue873[/font] Notas",
                     markup=True,
@@ -422,23 +685,53 @@ class ScheduleScreen(Screen):
                     background_color=(0, 0, 0, 0),
                     color=accent_b
                 )
+
                 with btn_notes.canvas.before:
                     from kivy.graphics import Color, RoundedRectangle, Line
+
                     Color(*app.btn_pressed)
-                    rn = RoundedRectangle(pos=btn_notes.pos, size=btn_notes.size, radius=[dp(8)])
-                    Color(*card_border)
-                    ln = Line(rounded_rectangle=[btn_notes.x, btn_notes.y, btn_notes.width, btn_notes.height, dp(8)], width=1)
-                    btn_notes.bind(
-                        pos=lambda obj, val, r=rn, l=ln: (setattr(r, 'pos', val), setattr(l, 'rounded_rectangle', [obj.x, obj.y, obj.width, obj.height, dp(8)])),
-                        size=lambda obj, val, r=rn, l=ln: (setattr(r, 'size', val), setattr(l, 'rounded_rectangle', [obj.x, obj.y, obj.width, obj.height, dp(8)]))
+                    rn = RoundedRectangle(
+                        pos=btn_notes.pos,
+                        size=btn_notes.size,
+                        radius=[dp(8)]
                     )
-                btn_notes.bind(on_release=lambda x, sname=matched_subj: self.open_subject_detail(sname))
+
+                    Color(*card_border)
+                    ln = Line(
+                        rounded_rectangle=[
+                            btn_notes.x, btn_notes.y,
+                            btn_notes.width, btn_notes.height, dp(8)
+                        ],
+                        width=1
+                    )
+
+                    btn_notes.bind(
+                        pos=lambda obj, val, r=rn, l=ln: (
+                            setattr(r, 'pos', val),
+                            setattr(l, 'rounded_rectangle', [
+                                obj.x, obj.y, obj.width, obj.height, dp(8)
+                            ])
+                        ),
+                        size=lambda obj, val, r=rn, l=ln: (
+                            setattr(r, 'size', val),
+                            setattr(l, 'rounded_rectangle', [
+                                obj.x, obj.y, obj.width, obj.height, dp(8)
+                            ])
+                        )
+                    )
+
+                btn_notes.bind(
+                    on_release=lambda x, sname=matched_subj:
+                    self.open_subject_detail(sname)
+                )
+
                 rl.add_widget(btn_notes)
 
             container.add_widget(rl)
 
     def open_subject_detail(self, subject_name):
         app = App.get_running_app()
+
         if app and hasattr(app, 'data_store'):
             app.data_store.active_subject = subject_name
             app.go_screen('detail')
@@ -454,40 +747,162 @@ class ScheduleScreen(Screen):
 
     def save_class(self, day_idx, class_idx, name, time_str, room):
         store = App.get_running_app().data_store
+
         while len(store.schedule) <= day_idx:
             store.schedule.append([])
 
         day_classes = store.schedule[day_idx]
+
         if 0 <= class_idx < len(day_classes):
-            day_classes[class_idx] = {'n': name, 'h': time_str, 'a': room}
-            App.get_running_app().show_toast(f"Clase '{name}' actualizada")
+            day_classes[class_idx] = {
+                'n': name,
+                'h': time_str,
+                'a': room
+            }
+            App.get_running_app().show_toast(
+                f"Clase '{name}' actualizada"
+            )
         else:
-            day_classes.append({'n': name, 'h': time_str, 'a': room})
-            App.get_running_app().show_toast(f"Clase '{name}' agregada")
+            day_classes.append({
+                'n': name,
+                'h': time_str,
+                'a': room
+            })
+            App.get_running_app().show_toast(
+                f"Clase '{name}' agregada"
+            )
 
         store.save_data()
         self.refresh_classes()
 
     def delete_class(self, day_idx, class_idx):
         store = App.get_running_app().data_store
+
         if 0 <= day_idx < len(store.schedule):
             day_classes = store.schedule[day_idx]
+
             if 0 <= class_idx < len(day_classes):
                 removed = day_classes.pop(class_idx)
                 store.save_data()
-                App.get_running_app().show_toast(f"Clase '{removed.get('n', '')}' eliminada")
+
+                App.get_running_app().show_toast(
+                    f"Clase '{removed.get('n', '')}' eliminada"
+                )
+
                 self.refresh_classes()
 
+    def confirm_clear_week(self):
+        app = App.get_running_app()
+        store = app.data_store
+
+        total_classes = sum(len(day) for day in store.schedule)
+
+        if total_classes == 0:
+            app.show_toast("El horario semanal ya está vacío")
+            return
+
+        modal = ModalView(
+            size_hint=(0.88, None),
+            height='220dp',
+            auto_dismiss=False,
+            background_color=(0, 0, 0, 0.75)
+        )
+
+        content = BoxLayout(
+            orientation='vertical',
+            padding=16,
+            spacing=12
+        )
+
+        content.add_widget(Label(
+            text="[b]¿Vaciar horario semanal?[/b]",
+            markup=True,
+            font_size='18sp',
+            color=app.text_primary,
+            size_hint_y=None,
+            height='30dp'
+        ))
+
+        content.add_widget(Label(
+            text=(
+                f"Se eliminarán las {total_classes} clases "
+                "registradas de lunes a viernes. "
+                "Tus materias y calificaciones se conservarán."
+            ),
+            color=app.text_secondary,
+            font_size='13sp',
+            halign='center'
+        ))
+
+        buttons = BoxLayout(
+            size_hint_y=None,
+            height='42dp',
+            spacing=10
+        )
+
+        btn_cancel = Button(
+            text="Cancelar",
+            background_normal='',
+            background_color=app.card_border,
+            color=app.text_primary
+        )
+
+        btn_confirm = Button(
+            text="Vaciar horario",
+            background_normal='',
+            background_color=app.orange_color,
+            color=app.bg_color
+        )
+
+        btn_cancel.bind(on_release=modal.dismiss)
+
+        def clear_confirmed(*args):
+            modal.dismiss()
+            self.clear_week_schedule()
+
+        btn_confirm.bind(on_release=clear_confirmed)
+
+        buttons.add_widget(btn_cancel)
+        buttons.add_widget(btn_confirm)
+
+        content.add_widget(buttons)
+        modal.add_widget(content)
+        modal.open()
+
+    def clear_week_schedule(self):
+        app = App.get_running_app()
+        store = app.data_store
+
+        store.schedule[:] = [[] for _ in range(5)]
+
+        store.save_data()
+        self.refresh_classes()
+
+        app.show_toast("Horario semanal eliminado correctamente")
+
     def toggle_reminder(self, is_active=None):
-        new_val = (not self.class_reminder_active) if is_active is None else bool(is_active)
+        new_val = (
+            not self.class_reminder_active
+            if is_active is None
+            else bool(is_active)
+        )
+
         if new_val == self.class_reminder_active:
             return
+
         self.class_reminder_active = new_val
         app = App.get_running_app()
+
         if app and hasattr(app, 'data_store'):
             app.data_store.class_notifications = self.class_reminder_active
             app.data_store.save_data()
-        msg = "Recordatorios de clase activados (30 min antes)" if self.class_reminder_active else "Recordatorios de clase desactivados"
+
+        msg = (
+            "Recordatorios de clase activados (30 min antes)"
+            if self.class_reminder_active
+            else "Recordatorios de clase desactivados"
+        )
+
         if app:
             app.show_toast(msg)
 
