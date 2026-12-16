@@ -79,11 +79,9 @@ class CalcScreen(Screen):
     status_badge_text = StringProperty("Sin notas")
     status_badge_color = ListProperty([0.545, 0.718, 1.0, 1])
 
-    # Lista de notas académica
-    grades_list = []
-
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
+        self.grades_list = []
         self._current_num = ""
         self._expr_chain = ""
         self._just_evaluated = False
@@ -449,7 +447,8 @@ class CalcScreen(Screen):
                     if field == 'w':
                         val = min(100.0, max(0.0, val))
                     elif field == 'g':
-                        val = max(0.0, val)
+                        max_sc = self.scale_max if self.scale_max > 0 else 10.0
+                        val = min(max_sc, max(0.0, val))
                     self.grades_list[index][field] = val
                 except ValueError:
                     pass

@@ -1,5 +1,7 @@
 import os
 import sys
+import json
+import shutil
 import random
 from kivy.config import Config
 
@@ -14,18 +16,17 @@ from kivy.core.window import Window
 from kivy.core.text import LabelBase
 from kivy.uix.screenmanager import ScreenManager, SlideTransition
 from kivy.uix.floatlayout import FloatLayout
-from kivy.uix.image import Image
-from kivy.uix.label import Label
-from kivy.properties import StringProperty, ColorProperty, BooleanProperty, NumericProperty
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.relativelayout import RelativeLayout
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.label import Label
+from kivy.uix.image import Image
 from kivy.properties import StringProperty, ColorProperty, BooleanProperty, NumericProperty
 from kivy.animation import Animation
 from kivy.metrics import dp
 from kivy.factory import Factory
 from kivy.clock import Clock
+from kivy.utils import platform
 
 # Paletas de colores: Modo Oscuro (prototipo actual) y Modo Claro (limpio y accesible)
 DARK_THEME = {
@@ -384,6 +385,7 @@ GLOBAL_KV = """
         size_hint: (1, 1)
         on_release:
             root.active = not root.active
+            root.dispatch('on_active', root.active)
 
 <CustomProgressBar@Widget>:
     value: 0
@@ -608,10 +610,14 @@ GLOBAL_KV = """
 
 class DataStore:
     """Almacén central del estado académico de StudyMate con persistencia JSON"""
-    DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'studymate_data.json')
-    LEGACY_DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'calcubro_data.json')
+    DATA_FILE = os.path.join(base_dir, 'studymate_data.json')
+    LEGACY_DATA_FILE = os.path.join(base_dir, 'calcubro_data.json')
 
-    def __init__(self):
+    def __init__(self, data_dir=None):
+        if data_dir and os.path.abspath(data_dir) != os.path.abspath(base_dir):
+            os.makedirs(data_dir, exist_ok=True)
+            self.DATA_FILE = os.path.join(data_dir, 'studymate_data.json')
+
         # Datos del perfil del estudiante
         self.student_name = ""
         self.student_career = ""
@@ -636,6 +642,7 @@ class DataStore:
 
         # Notificaciones y configuraciones
         self.global_notifications = True
+        self.class_notifications = True
         self.mascot_enabled = True
         self.reminders = []
         self.diary_entries = []
@@ -647,12 +654,38 @@ class DataStore:
             "¿Cuál fue tu pequeño logro?"
         ]
 
-        # Cargar datos persistidos si existen
+        # Migrar desde rutas anteriores (ej. actualización de APK en Android) y cargar estado
+        self._migrate_legacy_files()
         self.load_data()
+
+    def _migrate_legacy_files(self):
+        """Copia datos existentes desde la carpeta de la app si se usa un nuevo directorio persistente."""
+        target_dir = os.path.dirname(os.path.abspath(self.DATA_FILE))
+        if not os.path.exists(self.DATA_FILE):
+            candidates = [
+                os.path.join(base_dir, 'studymate_data.json'),
+                self.LEGACY_DATA_FILE,
+            ]
+            for old_path in candidates:
+                if os.path.abspath(old_path) != os.path.abspath(self.DATA_FILE) and os.path.exists(old_path):
+                    try:
+                        os.makedirs(target_dir, exist_ok=True)
+                        shutil.copy2(old_path, self.DATA_FILE)
+                        break
+                    except Exception as e:
+                        print(f"[DataStore] Error al migrar datos: {e}")
+
+        if os.path.abspath(target_dir) != os.path.abspath(base_dir):
+            old_notified = os.path.join(base_dir, 'notified_keys.json')
+            new_notified = os.path.join(target_dir, 'notified_keys.json')
+            if os.path.exists(old_notified) and not os.path.exists(new_notified):
+                try:
+                    shutil.copy2(old_notified, new_notified)
+                except Exception:
+                    pass
 
     def save_data(self):
         """Guarda todo el estado en un archivo JSON local con persistencia completa."""
-        import json
         payload = {
             'student_name': self.student_name,
             'student_career': self.student_career,
@@ -666,11 +699,13 @@ class DataStore:
             'subjects': self.subjects,
             'schedule': self.schedule,
             'global_notifications': self.global_notifications,
+            'class_notifications': self.class_notifications,
             'mascot_enabled': self.mascot_enabled,
             'reminders': self.reminders,
             'diary_entries': self.diary_entries
         }
         try:
+            os.makedirs(os.path.dirname(os.path.abspath(self.DATA_FILE)), exist_ok=True)
             with open(self.DATA_FILE, 'w', encoding='utf-8') as f:
                 json.dump(payload, f, ensure_ascii=False, indent=2)
         except Exception as e:
@@ -678,7 +713,6 @@ class DataStore:
 
     def load_data(self):
         """Carga el estado previo desde el archivo JSON si existe."""
-        import json
         target_path = self.DATA_FILE if os.path.exists(self.DATA_FILE) else (self.LEGACY_DATA_FILE if os.path.exists(self.LEGACY_DATA_FILE) else None)
         if not target_path:
             return
@@ -697,6 +731,7 @@ class DataStore:
             self.subjects = data.get('subjects', [])
             self.schedule = data.get('schedule', [[], [], [], [], []])
             self.global_notifications = data.get('global_notifications', True)
+            self.class_notifications = data.get('class_notifications', True)
             self.mascot_enabled = data.get('mascot_enabled', True)
             self.reminders = data.get('reminders', [])
             self.diary_entries = data.get('diary_entries', [])
@@ -753,12 +788,12 @@ class DataStore:
     def calc_need(self, goal, pts, pend, max_score=10.0):
         if pend <= 0:
             if pts >= goal:
-                return ('ok', 'Meta alcanzada con tu nota final')
-            return ('wa', 'No quedan evaluaciones y la meta no se alcanzó')
+                return ('ok', '¡Meta alcanzada con éxito!')
+            return ('wa', 'No alcanzado (semestre finalizado)')
 
         n = (goal - pts) / (pend / 100.0)
         if n > max_score:
-            return ('wa', f'Meta no alcanzable: necesitarías {n:.2f} y el máximo es {max_score:.1f}')
+            return ('wa', f'No alcanzable: necesitarías {n:.2f} (máx {max_score:.1f})')
         if n <= 0:
             return ('ok', '¡Meta asegurada! Ya la alcanzaste')
         return ('ok', f'Necesitas {n:.2f} en el {pend:.0f}% pendiente')
@@ -816,7 +851,8 @@ class StudyMateApp(App):
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        self.data_store = DataStore()
+        data_dir = self.user_data_dir if platform == 'android' else base_dir
+        self.data_store = DataStore(data_dir=data_dir)
         self.history_stack = []
         self._notified_keys = set()
         self._last_tip_idx = -1
@@ -954,13 +990,21 @@ class StudyMateApp(App):
 
         self.root_layout.add_widget(self.toast_label)
 
-        # Aplicar el tema y la imagen de fondo guardados en el DataStore
+        # Aplicar la imagen de fondo y el tema guardados en el DataStore
         saved_bg = getattr(self.data_store, 'custom_bg_image', '')
         self.bg_overlay_alpha = float(getattr(self.data_store, 'bg_overlay_alpha', 0.68))
         if saved_bg and os.path.exists(saved_bg):
             self.bg_image = saved_bg
         saved_theme = getattr(self.data_store, 'theme', 'dark')
         self.apply_theme(saved_theme)
+
+        # Solicitar permiso de notificaciones (Android 13+) e iniciar servicio en segundo plano
+        from services.notifications import (
+            request_android_notification_permission,
+            start_android_notification_service,
+        )
+        request_android_notification_permission()
+        start_android_notification_service(self.data_store.DATA_FILE)
 
         # Iniciar verificación periódica de recordatorios y próximas clases
         Clock.schedule_once(self.check_due_notifications, 2.0)
@@ -1076,15 +1120,18 @@ class StudyMateApp(App):
             self.screen_bg_color = (r, g, b, 1.0)
 
     def set_bg_image(self, image_path):
-        """Copia la imagen elegida a assets/ y la aplica como fondo global persistente."""
+        """Copia la imagen elegida a una ruta persistente y la aplica como fondo global."""
         if not image_path or not os.path.exists(image_path):
             return False
-        import shutil
-        assets_dir = os.path.join(base_dir, 'assets')
-        os.makedirs(assets_dir, exist_ok=True)
+        target_dir = (
+            os.path.dirname(os.path.abspath(self.data_store.DATA_FILE))
+            if platform == 'android' and hasattr(self, 'data_store') and self.data_store
+            else os.path.join(base_dir, 'assets')
+        )
+        os.makedirs(target_dir, exist_ok=True)
         _, ext = os.path.splitext(image_path)
         ext = ext.lower() if ext else '.png'
-        dest_path = os.path.join(assets_dir, f'user_bg{ext}')
+        dest_path = os.path.join(target_dir, f'user_bg{ext}')
         try:
             if os.path.abspath(image_path) != os.path.abspath(dest_path):
                 shutil.copy2(image_path, dest_path)
@@ -1133,66 +1180,31 @@ class StudyMateApp(App):
             self.go_screen('home', clear_history=True, direction=direction)
 
     def check_due_notifications(self, dt=0, now=None):
-        """Revisa recordatorios activos y próximas clases del día para disparar avisos."""
+        """Revisa recordatorios activos y próximas clases del día para disparar avisos en la app."""
         if not hasattr(self, 'data_store') or not self.data_store:
             return
-        if not self.data_store.global_notifications:
-            return
 
-        import datetime
-        from screens.remind_screen import parse_reminder_datetime
-        from screens.schedule_screen import parse_time_range
+        from services.notifications import collect_due_notifications
 
-        now = now or datetime.datetime.now()
-
-        # 1. Revisar recordatorios programados
-        for item in self.data_store.reminders:
-            if not item.get('on', 0):
-                continue
-            target_dt = parse_reminder_datetime(item.get('d', ''), now=now)
-            if target_dt is None:
-                continue
-            lead_min = int(item.get('m', 30))
-            trigger_dt = target_dt - datetime.timedelta(minutes=lead_min)
-            if trigger_dt <= now <= target_dt + datetime.timedelta(minutes=5):
-                title = item.get('t', 'Actividad')
-                key = ('rem', title, target_dt.strftime("%Y-%m-%d %H:%M"))
-                if key not in self._notified_keys:
-                    self._notified_keys.add(key)
-                    rem_min = max(0, int((target_dt - now).total_seconds() // 60))
-                    msg = f"Recordatorio: {title} (en {rem_min} min)" if rem_min > 0 else f"Recordatorio ahora: {title}"
-                    self.trigger_notification_alert("Recordatorio StudyMate", msg)
-
-        # 2. Revisar clases próximas de hoy (aviso 15 min antes)
-        weekday = now.weekday()
-        if weekday < 5 and weekday < len(self.data_store.schedule):
-            for cls in self.data_store.schedule[weekday]:
-                rng = parse_time_range(cls.get('h', ''))
-                if not rng:
-                    continue
-                start_min = rng[0]
-                class_dt = now.replace(hour=start_min // 60, minute=start_min % 60, second=0, microsecond=0)
-                trigger_dt = class_dt - datetime.timedelta(minutes=15)
-                if trigger_dt <= now <= class_dt:
-                    cls_name = cls.get('n', 'Clase')
-                    key = ('cls', cls_name, class_dt.strftime("%Y-%m-%d %H:%M"))
-                    if key not in self._notified_keys:
-                        self._notified_keys.add(key)
-                        rem_min = max(0, int((class_dt - now).total_seconds() // 60))
-                        room = cls.get('a', '')
-                        room_txt = f" · {room}" if room else ""
-                        msg = f"Clase próxima: {cls_name} en {rem_min} min{room_txt}"
-                        self.trigger_notification_alert("Clase próxima", msg)
+        alerts = collect_due_notifications(
+            global_notifications=self.data_store.global_notifications,
+            class_notifications=getattr(self.data_store, 'class_notifications', True),
+            reminders=self.data_store.reminders,
+            schedule=self.data_store.schedule,
+            notified_keys=self._notified_keys,
+            now=now,
+        )
+        for title, msg in alerts:
+            self.trigger_notification_alert(title, msg)
 
     def trigger_notification_alert(self, title, message):
-        """Muestra el aviso dentro de la app e intenta enviar notificación nativa si plyer está disponible."""
+        """Muestra el aviso dentro de la app; en Android la notificación nativa la envía el servicio."""
+        from services.notifications import send_native_notification
+
         if hasattr(self, 'toast_label'):
             self.show_toast(message, duration=4.5)
-        try:
-            from plyer import notification
-            notification.notify(title=title, message=message, app_name="StudyMate", timeout=6)
-        except Exception:
-            pass
+        if platform != 'android':
+            send_native_notification(title, message)
 
     def show_toast(self, message, duration=1.8):
         self.toast_label.text = message

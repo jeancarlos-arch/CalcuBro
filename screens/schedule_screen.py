@@ -9,32 +9,7 @@ from kivy.uix.modalview import ModalView
 from kivy.uix.spinner import Spinner
 from kivy.properties import StringProperty, NumericProperty, BooleanProperty
 from kivy.app import App
-
-
-def parse_time_range(time_str):
-    """Extrae (start_minutes, end_minutes) desde un texto como '08:00 – 10:00'."""
-    if not time_str:
-        return None
-    matches = re.findall(r'(\d{1,2}):(\d{2})', str(time_str))
-    if not matches:
-        return None
-    try:
-        sh, sm = int(matches[0][0]), int(matches[0][1])
-        if not (0 <= sh <= 23 and 0 <= sm <= 59):
-            return None
-        start_min = sh * 60 + sm
-        if len(matches) >= 2:
-            eh, em = int(matches[1][0]), int(matches[1][1])
-            if not (0 <= eh <= 23 and 0 <= em <= 59):
-                return None
-            end_min = eh * 60 + em
-        else:
-            end_min = start_min + 60
-        if end_min <= start_min:
-            end_min = start_min + 60
-        return (start_min, end_min)
-    except ValueError:
-        return None
+from services.notifications import parse_time_range
 
 
 def classify_day_classes(classes, now_minutes=None):
@@ -251,6 +226,9 @@ class ScheduleScreen(Screen):
         self.day_names = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes"]
 
     def on_pre_enter(self, *args):
+        app = App.get_running_app()
+        if app and hasattr(app, 'data_store'):
+            self.class_reminder_active = bool(getattr(app.data_store, 'class_notifications', True))
         today_wd = datetime.date.today().weekday()
         if self.week_offset == 0:
             self.current_day_idx = min(today_wd, 4)
@@ -500,10 +478,18 @@ class ScheduleScreen(Screen):
                 App.get_running_app().show_toast(f"Clase '{removed.get('n', '')}' eliminada")
                 self.refresh_classes()
 
-    def toggle_reminder(self):
-        self.class_reminder_active = not self.class_reminder_active
+    def toggle_reminder(self, is_active=None):
+        new_val = (not self.class_reminder_active) if is_active is None else bool(is_active)
+        if new_val == self.class_reminder_active:
+            return
+        self.class_reminder_active = new_val
+        app = App.get_running_app()
+        if app and hasattr(app, 'data_store'):
+            app.data_store.class_notifications = self.class_reminder_active
+            app.data_store.save_data()
         msg = "Recordatorios de clase activados (30 min antes)" if self.class_reminder_active else "Recordatorios de clase desactivados"
-        App.get_running_app().show_toast(msg)
+        if app:
+            app.show_toast(msg)
 
     def go_import(self):
         App.get_running_app().go_screen('import_schedule')

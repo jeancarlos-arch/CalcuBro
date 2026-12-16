@@ -2,20 +2,27 @@
 venv/
 env/
 ENV/
+.venv/
 
 # Caché de Python
 __pycache__/
 *.py[cod]
 *$py.class
+*.pyc
 
 # Configuración de VS Code
 .vscode/
 
-# Archivos de compilación de Kivy / Buildozer (si aplica más adelante)
+# Archivos de compilación de Kivy / Buildozer
+.buildozer/
 bin/
+*.apk
 *.spec
+!buildozer.spec
 
-# Datos locales
+# Variables de entorno y datos locales
+.env
 calcubro_data.json
 studymate_data.json
+notified_keys.json
 assets/user_bg.*

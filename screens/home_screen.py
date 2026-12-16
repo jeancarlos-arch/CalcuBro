@@ -2,6 +2,9 @@ import datetime
 from kivy.uix.screenmanager import Screen
 from kivy.properties import StringProperty, NumericProperty
 from kivy.app import App
+from kivy.uix.button import Button
+from kivy.graphics import Color, RoundedRectangle
+from screens.bot_modal import BotAssistantModal
 from screens.schedule_screen import classify_day_classes
 
 
@@ -47,12 +50,9 @@ class HomeScreen(Screen):
             saludo = "Buenas noches"
 
         raw_name = store.student_name.strip() if store.student_name else ""
-        if raw_name:
-            first_name = raw_name.split()[0]
-            self.greeting_text = f"{saludo}, {first_name}"
         first_name = raw_name.split()[0] if raw_name else ""
         if first_name:
-            self.greeting_text = f"Buenos días, {first_name}"
+            self.greeting_text = f"{saludo}, {first_name}"
         else:
             self.greeting_text = saludo
 
@@ -179,3 +179,30 @@ class HomeScreen(Screen):
     def navigate(self, screen_name):
         app = App.get_running_app()
         app.go_screen(screen_name)
+
+    def on_kv_post(self, base_widget):
+        super().on_kv_post(base_widget)
+        btn = Button(
+            text="\ue0b7",
+            font_name="MaterialIcons",
+            font_size="26sp",
+            size_hint=(None, None),
+            size=("54dp", "54dp"),
+            pos_hint={"right": 0.94, "y": 0.11},
+            background_normal="",
+            background_color=(0, 0, 0, 0),
+            color=(0.063, 0.094, 0.153, 1),
+        )
+        with btn.canvas.before:
+            Color(0.337, 0.537, 0.910, 1)
+            rect = RoundedRectangle(pos=btn.pos, size=btn.size, radius=[27])
+            btn.bind(
+                pos=lambda obj, val: setattr(rect, "pos", val),
+                size=lambda obj, val: setattr(rect, "size", val),
+            )
+        btn.bind(on_release=lambda *a: self.open_bot_assistant())
+        self.add_widget(btn)
+
+    def open_bot_assistant(self):
+        BotAssistantModal(on_data_updated=self.refresh_dashboard).open()
+    

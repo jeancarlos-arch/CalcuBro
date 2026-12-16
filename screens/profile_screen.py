@@ -267,8 +267,98 @@ class ColorWheelModal(ModalView):
         self.dismiss()
 
 
+class LogoutConfirmModal(ModalView):
+    """Modal de confirmación antes de cerrar la sesión del estudiante."""
+
+    def __init__(self, on_confirm_cb=None, **kwargs):
+        super().__init__(**kwargs)
+        self.size_hint = (0.88, None)
+        self.height = dp(220)
+        self.auto_dismiss = True
+        self.background_color = (0, 0, 0, 0.75)
+        self.on_confirm_cb = on_confirm_cb
+
+        app = App.get_running_app()
+        card_bg = app.card_color if app else (0.106, 0.149, 0.220, 1)
+        card_border = app.card_border if app else (0.173, 0.227, 0.322, 1)
+        text_p = app.text_primary if app else (0.957, 0.965, 0.980, 1)
+        text_s = app.text_secondary if app else (0.627, 0.682, 0.753, 1)
+        orange_c = app.orange_color if app else (0.949, 0.651, 0.353, 1)
+        accent_b = app.accent_blue if app else (0.545, 0.718, 1.0, 1)
+
+        root = BoxLayout(orientation='vertical', padding=dp(16), spacing=dp(12))
+        with root.canvas.before:
+            from kivy.graphics import Color, RoundedRectangle, Line
+            Color(*card_bg)
+            rect = RoundedRectangle(pos=root.pos, size=root.size, radius=[dp(16)])
+            Color(*card_border)
+            line = Line(rounded_rectangle=[root.x, root.y, root.width, root.height, dp(16)], width=dp(1))
+
+            def update_bg(obj, val, r_inst=rect, l_inst=line):
+                r_inst.pos = obj.pos
+                r_inst.size = obj.size
+                l_inst.rounded_rectangle = [obj.x, obj.y, obj.width, obj.height, dp(16)]
+            root.bind(pos=update_bg, size=update_bg)
+
+        lbl_title = Label(
+            text="[b]¿Cerrar sesión?[/b]", markup=True, font_size='17sp',
+            color=text_p, size_hint_y=None, height=dp(28), halign='left', valign='middle'
+        )
+        lbl_title.bind(size=lbl_title.setter('text_size'))
+        root.add_widget(lbl_title)
+
+        lbl_msg = Label(
+            text="Se limpiarán tu nombre, carrera y semestre para volver a la bienvenida. Tus materias, horario, notas y diario se mantendrán guardados.",
+            font_size='13sp', color=text_s, halign='left', valign='top'
+        )
+        lbl_msg.bind(size=lbl_msg.setter('text_size'))
+        root.add_widget(lbl_msg)
+
+        btns = BoxLayout(size_hint_y=None, height=dp(42), spacing=dp(10))
+        btn_cancel = Button(
+            text="Cancelar", font_size='13sp', bold=True,
+            background_normal='', background_down='', background_color=(0, 0, 0, 0),
+            color=accent_b
+        )
+        with btn_cancel.canvas.before:
+            from kivy.graphics import Color, RoundedRectangle, Line
+            Color(*card_bg)
+            r_cn = RoundedRectangle(pos=btn_cancel.pos, size=btn_cancel.size, radius=[dp(10)])
+            Color(*card_border)
+            l_cn = Line(rounded_rectangle=[btn_cancel.x, btn_cancel.y, btn_cancel.width, btn_cancel.height, dp(10)], width=dp(1))
+            btn_cancel.bind(
+                pos=lambda i, v, r=r_cn, l=l_cn: (setattr(r, 'pos', v), setattr(l, 'rounded_rectangle', [i.x, i.y, i.width, i.height, dp(10)])),
+                size=lambda i, v, r=r_cn, l=l_cn: (setattr(r, 'size', v), setattr(l, 'rounded_rectangle', [i.x, i.y, i.width, i.height, dp(10)]))
+            )
+        btn_cancel.bind(on_release=self.dismiss)
+
+        btn_ok = Button(
+            text="Cerrar sesión", font_size='13sp', bold=True,
+            background_normal='', background_down='', background_color=(0, 0, 0, 0),
+            color=(1, 1, 1, 1)
+        )
+        with btn_ok.canvas.before:
+            from kivy.graphics import Color, RoundedRectangle
+            Color(*orange_c)
+            r_ok = RoundedRectangle(pos=btn_ok.pos, size=btn_ok.size, radius=[dp(10)])
+            btn_ok.bind(pos=lambda i, v, r=r_ok: setattr(r, 'pos', v),
+                        size=lambda i, v, r=r_ok: setattr(r, 'size', v))
+        btn_ok.bind(on_release=self._confirm)
+
+        btns.add_widget(btn_cancel)
+        btns.add_widget(btn_ok)
+        root.add_widget(btns)
+        self.add_widget(root)
+
+    def _confirm(self, *args):
+        self.dismiss()
+        if self.on_confirm_cb:
+            self.on_confirm_cb()
+
+
 class ProfileScreen(Screen):
     notifications_enabled = BooleanProperty(True)
+    mascot_enabled = BooleanProperty(True)
     is_dark_theme = BooleanProperty(True)
     user_name = StringProperty("Estudiante")
     user_career_sem = StringProperty("Toca abajo para registrar tus datos")
@@ -281,7 +371,8 @@ class ProfileScreen(Screen):
             self.is_dark_theme = (app.current_theme == 'dark')
             if hasattr(app, 'data_store'):
                 store = app.data_store
-                self.notifications_enabled = store.global_notifications
+                self.notifications_enabled = bool(store.global_notifications)
+                self.mascot_enabled = bool(getattr(store, 'mascot_enabled', True))
 
                 name = store.student_name.strip() if store.student_name else ""
                 if name:
@@ -408,17 +499,49 @@ class ProfileScreen(Screen):
             app.show_toast(f"Modo {'Oscuro' if self.is_dark_theme else 'Claro'} activado")
 
     def toggle_theme_switch(self, is_dark):
+        if bool(is_dark) == bool(self.is_dark_theme):
+            return
         theme_mode = 'dark' if is_dark else 'light'
         self.set_theme_mode(theme_mode)
 
+    def toggle_mascot(self, is_active):
+        new_val = bool(is_active)
+        if new_val == bool(self.mascot_enabled):
+            return
+        self.mascot_enabled = new_val
+        app = App.get_running_app()
+        if app:
+            app.set_mascot_enabled(new_val)
+            app.show_toast("Choclito activado" if new_val else "Choclito ocultado")
+
     def toggle_notifications(self, is_active):
-        self.notifications_enabled = is_active
+        new_val = bool(is_active)
+        if new_val == bool(self.notifications_enabled):
+            return
+        self.notifications_enabled = new_val
         app = App.get_running_app()
         if app and hasattr(app, 'data_store'):
-            app.data_store.global_notifications = is_active
+            app.data_store.global_notifications = new_val
             app.data_store.save_data()
-        msg = "Notificaciones activadas" if is_active else "Notificaciones desactivadas"
-        app.show_toast(msg)
+        msg = "Notificaciones activadas" if new_val else "Notificaciones desactivadas"
+        if app:
+            app.show_toast(msg)
+
+    def confirm_logout(self):
+        LogoutConfirmModal(on_confirm_cb=self.perform_logout).open()
+
+    def perform_logout(self):
+        app = App.get_running_app()
+        if not app or not hasattr(app, 'data_store'):
+            return
+        store = app.data_store
+        store.is_logged_in = False
+        store.student_name = ""
+        store.student_career = ""
+        store.student_semester = ""
+        store.save_data()
+        app.show_toast("Sesión cerrada")
+        app.go_screen('welcome', clear_history=True, direction='right')
 
     def navigate(self, screen_name):
         app = App.get_running_app()
