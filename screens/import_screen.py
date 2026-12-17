@@ -257,7 +257,18 @@ class ImportScreen(Screen):
             container.add_widget(btn_disc)
 
     def pick_from_gallery(self):
-        """Abre la galería nativa (Android), explorador (Windows) o modal de Kivy."""
+        """Abre el selector nativo de Android (sin errores de permisos), explorador (Windows) o modal de Kivy."""
+        if platform == 'android':
+            try:
+                from services.android_media import launch_android_gallery
+                launch_android_gallery(self._on_image_selected, request_code=9104)
+                return
+            except Exception as exc:
+                app = App.get_running_app()
+                if app:
+                    app.show_toast(f"No se pudo abrir la galería: {exc}")
+                return
+
         try:
             from plyer import filechooser
             filechooser.open_file(
@@ -339,6 +350,7 @@ class ImportScreen(Screen):
         import time
         from jnius import autoclass
         from android import activity  # pyright: ignore[reportMissingImports]
+        from services.android_media import copy_image_to_local
 
         REQUEST_CAMERA_CAPTURE = 9102
         PythonActivity = autoclass('org.kivy.android.PythonActivity')
@@ -346,6 +358,7 @@ class ImportScreen(Screen):
         MediaStore = autoclass('android.provider.MediaStore')
         MediaImages = autoclass('android.provider.MediaStore$Images$Media')
         ContentValues = autoclass('android.content.ContentValues')
+        BuildVersion = autoclass('android.os.Build$VERSION')
         JavaString = autoclass('java.lang.String')
 
         current_activity = PythonActivity.mActivity
@@ -354,9 +367,13 @@ class ImportScreen(Screen):
         values = ContentValues()
         values.put(JavaString('_display_name'), JavaString(f'calcubro_horario_{int(time.time())}.jpg'))
         values.put(JavaString('mime_type'), JavaString('image/jpeg'))
+        if BuildVersion.SDK_INT >= 29:
+            values.put(JavaString('relative_path'), JavaString('Pictures/CalcuBro'))
         image_uri = resolver.insert(MediaImages.EXTERNAL_CONTENT_URI, values)
         if image_uri is None:
             raise RuntimeError("No se pudo crear archivo temporal en MediaStore")
+
+        image_uri_str = image_uri.toString()
 
         def _on_activity_result(request_code, result_code, intent_data):
             if request_code != REQUEST_CAMERA_CAPTURE:
@@ -379,18 +396,14 @@ class ImportScreen(Screen):
                 target_dir = app.user_data_dir if app else os.path.dirname(os.path.abspath(__file__))
                 os.makedirs(target_dir, exist_ok=True)
                 photo_path = os.path.join(target_dir, 'horario_captura.jpg')
-
-                in_stream = resolver.openInputStream(image_uri)
-                buf = bytearray(8192)
-                with open(photo_path, 'wb') as out_f:
-                    while True:
-                        read_len = in_stream.read(buf)
-                        if read_len <= 0:
-                            break
-                        out_f.write(bytes(buf[:read_len]))
-                in_stream.close()
-
-                Clock.schedule_once(lambda dt: self._on_image_selected(photo_path), 0)
+                copied = copy_image_to_local(image_uri_str, photo_path)
+                if copied:
+                    Clock.schedule_once(lambda dt: self._on_image_selected(copied), 0)
+                else:
+                    Clock.schedule_once(
+                        lambda dt: App.get_running_app().show_toast("No se pudo leer la foto capturada"),
+                        0,
+                    )
             except Exception as copy_exc:
                 Clock.schedule_once(
                     lambda dt: App.get_running_app().show_toast(f"Error guardando foto: {copy_exc}"),

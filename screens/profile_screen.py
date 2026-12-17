@@ -349,7 +349,18 @@ class ProfileScreen(Screen):
         from kivy.clock import Clock
         from kivy.utils import platform
 
-        # 1. Intentar plyer (galería nativa en Android/móvil)
+        if platform == 'android':
+            try:
+                from services.android_media import launch_android_gallery
+                launch_android_gallery(self._apply_bg_image, request_code=9103)
+                return
+            except Exception as exc:
+                app = App.get_running_app()
+                if app:
+                    app.show_toast(f"No se pudo abrir la galería: {exc}")
+                return
+
+        # 1. Intentar plyer (escritorio)
         try:
             from plyer import filechooser
             filechooser.open_file(
@@ -361,13 +372,6 @@ class ProfileScreen(Screen):
             return
         except Exception:
             pass
-
-        if platform == 'android':
-            try:
-                self._launch_android_gallery_picker()
-                return
-            except Exception:
-                pass
 
         # 2. Intentar explorador nativo de Windows/Desktop con tkinter
         try:
@@ -392,36 +396,6 @@ class ProfileScreen(Screen):
 
         # 3. Respaldo integrado en Kivy
         ImagePickerModal(on_select_cb=self._apply_bg_image).open()
-
-    def _launch_android_gallery_picker(self):
-        """Respaldo nativo Android con Intent.ACTION_GET_CONTENT para elegir imagen."""
-        from kivy.clock import Clock
-        from jnius import autoclass
-        from android import activity  # pyright: ignore[reportMissingImports]
-
-        REQUEST_BG_PICK = 9103
-        PythonActivity = autoclass('org.kivy.android.PythonActivity')
-        Intent = autoclass('android.content.Intent')
-        JavaString = autoclass('java.lang.String')
-
-        def _on_result(request_code, result_code, intent_data):
-            if request_code != REQUEST_BG_PICK:
-                return
-            try:
-                activity.unbind(on_activity_result=_on_result)
-            except Exception:
-                pass
-            Activity = autoclass('android.app.Activity')
-            if result_code == Activity.RESULT_OK and intent_data is not None:
-                uri = intent_data.getData()
-                if uri is not None:
-                    uri_str = uri.toString()
-                    Clock.schedule_once(lambda dt: self._apply_bg_image(uri_str), 0)
-
-        activity.bind(on_activity_result=_on_result)
-        intent = Intent(Intent.ACTION_GET_CONTENT)
-        intent.setType(JavaString('image/*'))
-        PythonActivity.mActivity.startActivityForResult(intent, REQUEST_BG_PICK)
 
     def _apply_bg_image(self, image_path):
         app = App.get_running_app()
