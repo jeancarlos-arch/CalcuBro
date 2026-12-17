@@ -9,11 +9,11 @@ class LoginScreen(Screen):
             return
         store = app.data_store
 
-        # Cargar valores actuales en los campos si ya fueron asignados
-        if 'input_name' in self.ids and store.student_name:
-            self.ids.input_name.text = store.student_name
-        if 'input_career' in self.ids and store.student_career:
-            self.ids.input_career.text = store.student_career
+        # Cargar valores actuales en los campos (o limpiar tras cierre de sesión)
+        if 'input_name' in self.ids:
+            self.ids.input_name.text = store.student_name or ""
+        if 'input_career' in self.ids:
+            self.ids.input_career.text = store.student_career or ""
         if 'input_semester' in self.ids:
             if store.student_semester:
                 self.ids.input_semester.text = store.student_semester
@@ -25,10 +25,16 @@ class LoginScreen(Screen):
         name = self.ids.input_name.text.strip() if 'input_name' in self.ids else ""
         career = self.ids.input_career.text.strip() if 'input_career' in self.ids else ""
         raw_semester = self.ids.input_semester.text if 'input_semester' in self.ids else ""
-        semester = "" if raw_semester == "Selecciona tu semestre" else raw_semester
+        semester = "" if raw_semester == "Selecciona tu semestre" else raw_semester.strip()
 
         if not name:
-            app.show_toast("Por favor ingresa tu nombre")
+            app.show_toast("Por favor ingresa tu nombre y apellido")
+            return
+        if not career:
+            app.show_toast("Por favor ingresa tu carrera universitaria")
+            return
+        if not semester:
+            app.show_toast("Por favor selecciona tu semestre")
             return
 
         store = app.data_store

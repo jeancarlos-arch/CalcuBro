@@ -50,12 +50,9 @@ class HomeScreen(Screen):
             saludo = "Buenas noches"
 
         raw_name = store.student_name.strip() if store.student_name else ""
-        if raw_name:
-            first_name = raw_name.split()[0]
-            self.greeting_text = f"{saludo}, {first_name}"
         first_name = raw_name.split()[0] if raw_name else ""
         if first_name:
-            self.greeting_text = f"Buenos días, {first_name}"
+            self.greeting_text = f"{saludo}, {first_name}"
         else:
             self.greeting_text = saludo
 

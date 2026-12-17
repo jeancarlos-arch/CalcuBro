@@ -2,29 +2,27 @@
 venv/
 env/
 ENV/
+.venv/
 
-# CachÃƒÆ’Ã‚Â© de Python
+# Caché de Python
 __pycache__/
 *.py[cod]
 *$py.class
-# ConfiguraciÃƒÆ’Ã‚Â³n de VS Code
-.vscode/
-# Archivos de compilaciÃƒÆ’Ã‚Â³n de Kivy / Buildozer (si aplica mÃƒÆ’Ã‚Â¡s adelante)
-bin/
-*.spec
-<<<<<<< HEAD
-# Datos locales
-calcubro_data.json
-studymate_data.json
-.venv/
-.env
 *.pyc
-=======
+
+# Configuración de VS Code
+.vscode/
+
+# Archivos de compilación de Kivy / Buildozer
+.buildozer/
+bin/
+*.apk
+*.spec
 !buildozer.spec
 
-# Datos locales
+# Variables de entorno y datos locales
+.env
 calcubro_data.json
 studymate_data.json
 notified_keys.json
 assets/user_bg.*
->>>>>>> origin/jomar

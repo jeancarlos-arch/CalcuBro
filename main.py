@@ -1,5 +1,7 @@
 import os
 import sys
+import json
+import shutil
 import random
 from kivy.config import Config
 
@@ -18,19 +20,13 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.relativelayout import RelativeLayout
 from kivy.uix.behaviors import ButtonBehavior
 from kivy.uix.label import Label
-from kivy.properties import StringProperty, ColorProperty, BooleanProperty, NumericProperty
 from kivy.uix.image import Image
-from kivy.uix.label import Label
-from kivy.properties import StringProperty, ColorProperty, BooleanProperty, NumericProperty
-from kivy.uix.boxlayout import BoxLayout
-from kivy.uix.relativelayout import RelativeLayout
-from kivy.uix.behaviors import ButtonBehavior
-from kivy.uix.label import Label
 from kivy.properties import StringProperty, ColorProperty, BooleanProperty, NumericProperty
 from kivy.animation import Animation
 from kivy.metrics import dp
 from kivy.factory import Factory
 from kivy.clock import Clock
+from kivy.utils import platform
 
 # Paletas de colores: Modo Oscuro (prototipo actual) y Modo Claro (limpio y accesible)
 DARK_THEME = {
@@ -615,18 +611,15 @@ GLOBAL_KV = """
 
 class DataStore:
     """Almacén central de datos con categorías sin pesos ni porcentajes."""
+    DATA_FILE = os.path.join(base_dir, 'studymate_data.json')
+    LEGACY_DATA_FILE = os.path.join(base_dir, 'calcubro_data.json')
 
-    DATA_FILE = os.path.join(
-        os.path.dirname(os.path.abspath(__file__)),
-        'studymate_data.json'
-    )
-    LEGACY_DATA_FILE = os.path.join(
-        os.path.dirname(os.path.abspath(__file__)),
-        'calcubro_data.json'
-    )
+    def __init__(self, data_dir=None):
+        if data_dir and os.path.abspath(data_dir) != os.path.abspath(base_dir):
+            os.makedirs(data_dir, exist_ok=True)
+            self.DATA_FILE = os.path.join(data_dir, 'studymate_data.json')
 
-    def __init__(self):
-        # Datos del perfil
+        # Datos del perfil del estudiante
         self.student_name = ""
         self.student_career = ""
         self.student_semester = ""
@@ -664,33 +657,59 @@ class DataStore:
             "¿Cuál fue tu pequeño logro?"
         ]
 
+        # Migrar desde rutas anteriores (ej. actualización de APK en Android) y cargar estado
+        self._migrate_legacy_files()
         self.load_data()
 
+    def _migrate_legacy_files(self):
+        """Copia datos existentes desde la carpeta de la app si se usa un nuevo directorio persistente."""
+        target_dir = os.path.dirname(os.path.abspath(self.DATA_FILE))
+        if not os.path.exists(self.DATA_FILE):
+            candidates = [
+                os.path.join(base_dir, 'studymate_data.json'),
+                self.LEGACY_DATA_FILE,
+            ]
+            for old_path in candidates:
+                if os.path.abspath(old_path) != os.path.abspath(self.DATA_FILE) and os.path.exists(old_path):
+                    try:
+                        os.makedirs(target_dir, exist_ok=True)
+                        shutil.copy2(old_path, self.DATA_FILE)
+                        break
+                    except Exception as e:
+                        print(f"[DataStore] Error al migrar datos: {e}")
+
+        if os.path.abspath(target_dir) != os.path.abspath(base_dir):
+            old_notified = os.path.join(base_dir, 'notified_keys.json')
+            new_notified = os.path.join(target_dir, 'notified_keys.json')
+            if os.path.exists(old_notified) and not os.path.exists(new_notified):
+                try:
+                    shutil.copy2(old_notified, new_notified)
+                except Exception:
+                    pass
+
     def save_data(self):
-        """Guarda los datos de la aplicación."""
-
-        import json
-
+        """Guarda todo el estado en un archivo JSON local con persistencia completa."""
         payload = {
             'student_name': self.student_name,
             'student_career': self.student_career,
             'student_semester': self.student_semester,
             'is_logged_in': self.is_logged_in,
             'theme': self.theme,
-            'subjects': self.subjects,
-            'schedule': self.schedule,
-            'global_notifications': self.global_notifications,
-            'class_notifications': self.class_notifications,
             'custom_primary_color': self.custom_primary_color,
             'custom_primary_text': self.custom_primary_text,
             'custom_bg_image': self.custom_bg_image,
             'bg_overlay_alpha': self.bg_overlay_alpha,
+            'subjects': self.subjects,
+            'schedule': self.schedule,
+            'global_notifications': self.global_notifications,
+            'class_notifications': self.class_notifications,
             'mascot_enabled': self.mascot_enabled,
             'reminders': self.reminders,
             'diary_entries': self.diary_entries
         }
 
         try:
+            os.makedirs(os.path.dirname(os.path.abspath(self.DATA_FILE)), exist_ok=True)
             with open(self.DATA_FILE, 'w', encoding='utf-8') as f:
                 json.dump(
                     payload,
@@ -703,10 +722,7 @@ class DataStore:
             print(f"[DataStore] Error al guardar datos: {e}")
 
     def load_data(self):
-        """Carga los datos guardados anteriormente."""
-
-        import json
-
+        """Carga el estado previo desde el archivo JSON si existe."""
         target_path = (
             self.DATA_FILE
             if os.path.exists(self.DATA_FILE)
@@ -716,7 +732,6 @@ class DataStore:
                 else None
             )
         )
-
         if not target_path:
             return
 
@@ -727,53 +742,20 @@ class DataStore:
             self.student_name = data.get('student_name', '')
             self.student_career = data.get('student_career', '')
             self.student_semester = data.get('student_semester', '')
-
             self.is_logged_in = data.get(
                 'is_logged_in',
                 bool(self.student_name)
             )
-
             self.theme = data.get('theme', 'dark')
+            self.custom_primary_color = data.get('custom_primary_color', None)
+            self.custom_primary_text = data.get('custom_primary_text', None)
+            self.custom_bg_image = data.get('custom_bg_image', '')
+            self.bg_overlay_alpha = float(data.get('bg_overlay_alpha', 0.68))
             self.subjects = data.get('subjects', [])
-            self.schedule = data.get(
-                'schedule',
-                [[], [], [], [], []]
-            )
-
-            self.global_notifications = data.get(
-                'global_notifications',
-                True
-            )
-
-            self.class_notifications = data.get(
-                'class_notifications',
-                True
-            )
-
-            self.custom_primary_color = data.get(
-                'custom_primary_color',
-                None
-            )
-
-            self.custom_primary_text = data.get(
-                'custom_primary_text',
-                None
-            )
-
-            self.custom_bg_image = data.get(
-                'custom_bg_image',
-                ''
-            )
-
-            self.bg_overlay_alpha = float(
-                data.get('bg_overlay_alpha', 0.68)
-            )
-
-            self.mascot_enabled = data.get(
-                'mascot_enabled',
-                True
-            )
-
+            self.schedule = data.get('schedule', [[], [], [], [], []])
+            self.global_notifications = data.get('global_notifications', True)
+            self.class_notifications = data.get('class_notifications', True)
+            self.mascot_enabled = data.get('mascot_enabled', True)
             self.reminders = data.get('reminders', [])
             self.diary_entries = data.get('diary_entries', [])
 
@@ -1005,7 +987,8 @@ class StudyMateApp(App):
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        self.data_store = DataStore()
+        data_dir = self.user_data_dir if platform == 'android' else base_dir
+        self.data_store = DataStore(data_dir=data_dir)
         self.history_stack = []
         self._notified_keys = set()
         self._last_tip_idx = -1
@@ -1143,11 +1126,7 @@ class StudyMateApp(App):
 
         self.root_layout.add_widget(self.toast_label)
 
-        # Aplicar el tema guardado en el DataStore
-        saved_theme = getattr(self.data_store, 'theme', 'dark')
-        self.apply_theme(saved_theme)
-
-        # Aplicar el tema y la imagen de fondo guardados en el DataStore
+        # Aplicar la imagen de fondo y el tema guardados en el DataStore
         saved_bg = getattr(self.data_store, 'custom_bg_image', '')
         self.bg_overlay_alpha = float(getattr(self.data_store, 'bg_overlay_alpha', 0.68))
         if saved_bg and os.path.exists(saved_bg):
@@ -1277,15 +1256,18 @@ class StudyMateApp(App):
             self.screen_bg_color = (r, g, b, 1.0)
 
     def set_bg_image(self, image_path):
-        """Copia la imagen elegida a assets/ y la aplica como fondo global persistente."""
+        """Copia la imagen elegida a una ruta persistente y la aplica como fondo global."""
         if not image_path or not os.path.exists(image_path):
             return False
-        import shutil
-        assets_dir = os.path.join(base_dir, 'assets')
-        os.makedirs(assets_dir, exist_ok=True)
+        target_dir = (
+            os.path.dirname(os.path.abspath(self.data_store.DATA_FILE))
+            if platform == 'android' and hasattr(self, 'data_store') and self.data_store
+            else os.path.join(base_dir, 'assets')
+        )
+        os.makedirs(target_dir, exist_ok=True)
         _, ext = os.path.splitext(image_path)
         ext = ext.lower() if ext else '.png'
-        dest_path = os.path.join(assets_dir, f'user_bg{ext}')
+        dest_path = os.path.join(target_dir, f'user_bg{ext}')
         try:
             if os.path.abspath(image_path) != os.path.abspath(dest_path):
                 shutil.copy2(image_path, dest_path)
@@ -1353,7 +1335,6 @@ class StudyMateApp(App):
 
     def trigger_notification_alert(self, title, message):
         """Muestra el aviso dentro de la app; en Android la notificación nativa la envía el servicio."""
-        from kivy.utils import platform
         from services.notifications import send_native_notification
 
         if hasattr(self, 'toast_label'):

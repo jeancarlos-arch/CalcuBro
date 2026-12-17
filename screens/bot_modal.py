@@ -6,11 +6,14 @@ from kivy.uix.button import Button
 from kivy.uix.textinput import TextInput
 from kivy.clock import Clock
 from kivy.graphics import Color, RoundedRectangle
+from kivy.utils import platform
 
 from services.bot_assistant import CalcuBroBot
 
 
 class BotAssistantModal(ModalView):
+    VOICE_REQUEST_CODE = 4210
+
     def __init__(self, on_data_updated=None, **kwargs):
         super().__init__(**kwargs)
         self.size_hint = (0.90, 0.62)
@@ -18,6 +21,7 @@ class BotAssistantModal(ModalView):
         self.background_color = (0, 0, 0, 0.75)
         self.on_data_updated = on_data_updated
         self.bot = CalcuBroBot()
+        self._voice_bound = False
 
         root = BoxLayout(orientation="vertical", padding=[16, 14, 16, 14], spacing=10)
         with root.canvas.before:
@@ -146,13 +150,100 @@ class BotAssistantModal(ModalView):
         if self.on_data_updated:
             self.on_data_updated()
 
+    def on_dismiss(self):
+        self._unbind_android_voice()
+        return super().on_dismiss()
+
+    def _unbind_android_voice(self):
+        if not self._voice_bound:
+            return
+        try:
+            from android import activity
+            activity.unbind(on_activity_result=self._on_android_voice_result)
+        except Exception:
+            pass
+        self._voice_bound = False
+
     def listen_voice(self):
+        if platform == 'android':
+            self._listen_voice_android()
+            return
         self.lbl_chat.text = "[color=39c98a]Escuchando micrófono... habla ahora.[/color]"
         threading.Thread(target=self._record_audio, daemon=True).start()
+
+    def _listen_voice_android(self):
+        try:
+            from android.permissions import Permission, check_permission, request_permissions
+            mic_perm = getattr(Permission, 'RECORD_AUDIO', 'android.permission.RECORD_AUDIO')
+            if not check_permission(mic_perm):
+                request_permissions([mic_perm])
+                self.lbl_chat.text = "[color=f2a65a]Acepta el permiso de micrófono y vuelve a tocar el botón.[/color]"
+                return
+
+            from jnius import autoclass
+            from android import activity
+            PythonActivity = autoclass('org.kivy.android.PythonActivity')
+            Intent = autoclass('android.content.Intent')
+            RecognizerIntent = autoclass('android.speech.RecognizerIntent')
+            JavaString = autoclass('java.lang.String')
+
+            m_activity = PythonActivity.mActivity
+            if not m_activity:
+                self.lbl_chat.text = "[color=f2a65a]La voz no está disponible en este dispositivo[/color]"
+                return
+
+            intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, JavaString('es-EC'))
+            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, JavaString('Di tu orden para CalcuBro'))
+
+            if intent.resolveActivity(m_activity.getPackageManager()) is None:
+                self.lbl_chat.text = "[color=f2a65a]La voz no está disponible en este dispositivo[/color]"
+                return
+
+            self._unbind_android_voice()
+            activity.bind(on_activity_result=self._on_android_voice_result)
+            self._voice_bound = True
+            self.lbl_chat.text = "[color=39c98a]Escuchando micrófono... habla ahora.[/color]"
+            m_activity.startActivityForResult(intent, self.VOICE_REQUEST_CODE)
+        except Exception:
+            self.lbl_chat.text = "[color=f2a65a]La voz no está disponible en este dispositivo[/color]"
+
+    def _on_android_voice_result(self, request_code, result_code, data):
+        if request_code != self.VOICE_REQUEST_CODE:
+            return
+        self._unbind_android_voice()
+        try:
+            from jnius import autoclass
+            RecognizerIntent = autoclass('android.speech.RecognizerIntent')
+            if result_code == -1 and data is not None:
+                results = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                if results and results.size() > 0:
+                    texto = str(results.get(0))
+                    Clock.schedule_once(lambda dt: self._fill_and_send(texto))
+                    return
+            Clock.schedule_once(
+                lambda dt: setattr(self.lbl_chat, "text", "[color=f2a65a]No se capturó audio o se canceló.[/color]")
+            )
+        except Exception:
+            Clock.schedule_once(
+                lambda dt: setattr(self.lbl_chat, "text", "[color=f2a65a]La voz no está disponible en este dispositivo[/color]")
+            )
 
     def _record_audio(self):
         try:
             import speech_recognition as sr
+        except ImportError:
+            Clock.schedule_once(
+                lambda dt: setattr(
+                    self.lbl_chat,
+                    "text",
+                    "[color=f2a65a]El reconocimiento de voz requiere SpeechRecognition y PyAudio en PC.[/color]",
+                )
+            )
+            return
+
+        try:
             r = sr.Recognizer()
             with sr.Microphone() as source:
                 r.adjust_for_ambient_noise(source, duration=0.4)

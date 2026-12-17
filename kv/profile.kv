@@ -371,6 +371,29 @@
                             value: app.bg_overlay_alpha
                             on_value: root.on_bg_overlay_change(self.value)
 
+                # Ajuste de Mascota Choclito
+                DarkCard:
+                    BoxLayout:
+                        size_hint_y: None
+                        height: '32dp'
+                        Label:
+                            text: "[b]Mostrar a Choclito[/b]"
+                            markup: True
+                            font_size: '14sp'
+                            color: app.text_primary
+                            halign: 'left'
+                            text_size: self.size
+                        RoundedSwitch:
+                            active: root.mascot_enabled
+                            on_active: root.toggle_mascot(self.active)
+
+                    Label:
+                        text: "Muestra consejos y mensajes de la mascota en tus pantallas"
+                        font_size: '12sp'
+                        color: app.text_secondary
+                        halign: 'left'
+                        text_size: self.size
+
                 # Ajuste de Notificaciones
                 DarkCard:
                     BoxLayout:
@@ -393,5 +416,11 @@
                         color: app.text_secondary
                         halign: 'left'
                         text_size: self.size
+
+                # Cerrar sesión
+                DangerButton:
+                    text: "[font=MaterialIcons]\ue9ba[/font]  Cerrar sesión"
+                    markup: True
+                    on_release: root.confirm_logout()
 
         NavBar:

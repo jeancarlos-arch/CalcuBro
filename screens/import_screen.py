@@ -22,7 +22,11 @@ class ImportScreen(Screen):
     selected_image_path = StringProperty("")
     raw_ocr_text = StringProperty("")
     ocr_error_message = StringProperty("")
-    recognized_classes = []
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.recognized_classes = []
+        self.form_inputs = []
 
     def on_pre_enter(self, *args):
         self.selected_image_path = ""

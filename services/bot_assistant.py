@@ -1,6 +1,8 @@
 import os
 import re
 import json
+import ssl
+import urllib.error
 import urllib.request
 from kivy.app import App
 
@@ -25,6 +27,11 @@ except ImportError:
             return True
         except Exception:
             return False
+
+try:
+    import certifi
+except ImportError:
+    certifi = None
 
 try:
     from groq import Groq
@@ -91,7 +98,7 @@ def agregar_nota(materia: str, categoria: str, nombre_evaluacion: str, nota: flo
     )
 
     if not target_cat:
-        target_cat = {"n": categoria.capitalize(), "w": 0.0, "m": "a", "it": []}
+        target_cat = {"n": categoria.capitalize(), "m": "a", "it": []}
         categories.append(target_cat)
 
     target_cat.setdefault("it", []).append({"n": nombre_evaluacion, "g": nota})
@@ -193,15 +200,6 @@ def _procesar_local(mensaje: str) -> str:
     txt = mensaje.strip()
     low = txt.lower()
 
-    m_mat = re.search(
-        r"(?:crea|crear|agrega|agregar|añade|añadir)\s+(?:una\s+)?(?:materia|asignatura|clase)(?:\s+(?:que\s+diga|llamada|de))?\s+([a-záéíóúñ0-9\s]+)$",
-        low,
-    )
-    if m_mat:
-        nombre = m_mat.group(1).strip().title()
-        if nombre.lower() not in ("una materia", "materia", ""):
-            return crear_materia(nombre)
-
     m_nota = re.search(
         r"(\d+(?:[.,]\d+)?)\s+en\s+(.+?)\s+(?:en|dentro\s+de)\s+(.+?)\s+de\s+(.+)$",
         low,
@@ -218,9 +216,21 @@ def _procesar_local(mensaje: str) -> str:
     m_dia = re.search(r"\b(lunes|martes|mi[eé]rcoles|jueves|viernes)\b", low)
     m_hora = re.search(r"\b(\d{1,2}(?::\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.|horas)?)\b", low)
     if m_dia and m_hora and any(w in low for w in ("clase", "horario", "añade", "agrega")):
-        m_subj = re.search(r"clase\s+(?:de\s+)?([a-záéíóúñ]+)", low)
-        nombre_clase = m_subj.group(1).title() if m_subj else "Clase"
-        return agregar_clase_horario(m_dia.group(1), nombre_clase, m_hora.group(1))
+        m_subj = re.search(
+            r"clase\s+(?:de\s+)?(.+?)\s+(?:el\s+)?(?:lunes|martes|mi[eé]rcoles|jueves|viernes)\b",
+            low,
+        )
+        nombre_clase = m_subj.group(1).strip().title() if m_subj else "Clase"
+        return agregar_clase_horario(m_dia.group(1), nombre_clase, m_hora.group(1).strip())
+
+    m_mat = re.search(
+        r"(?:crea|crear|agrega|agregar|añade|añadir)\s+(?:una\s+)?(?:materia|asignatura|clase)(?:\s+(?:que\s+diga|llamada|de))?\s+([a-záéíóúñ0-9\s]+)$",
+        low,
+    )
+    if m_mat:
+        nombre = m_mat.group(1).strip().title()
+        if nombre.lower() not in ("una materia", "materia", ""):
+            return crear_materia(nombre)
 
     return (
         "No entendí el formato. Prueba con:\n"
@@ -233,24 +243,27 @@ def _procesar_local(mensaje: str) -> str:
 def _call_groq_rest(api_key, payload):
     """Llama directamente a la API REST de Groq usando urllib (compatible con Android sin pydantic-core)."""
     req = urllib.request.Request(
-        "https://api.groq.com/openai/v1/chat/completions",
+        CalcuBroBot.API_URL,
         data=json.dumps(payload).encode("utf-8"),
         headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
-            "User-Agent": "StudyMate/1.0",
+            "User-Agent": "StudyMate-CalcuBro/1.0",
         },
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=20) as resp:
+    ssl_ctx = ssl.create_default_context(cafile=certifi.where()) if certifi else None
+    with urllib.request.urlopen(req, timeout=25, context=ssl_ctx) as resp:
         data = json.loads(resp.read().decode("utf-8"))
-    return data["choices"][0]["message"]
+    return ((data.get("choices") or [{}])[0]).get("message") or {}
 
 
 class CalcuBroBot:
+    API_URL = "https://api.groq.com/openai/v1/chat/completions"
+
     def __init__(self):
         load_dotenv(override=True)
-        self.api_key = os.getenv("GROQ_API_KEY")
+        self.api_key = (os.getenv("GROQ_API_KEY") or "").strip()
         self.client = Groq(api_key=self.api_key) if (self.api_key and Groq is not None) else None
         self.model_id = "openai/gpt-oss-120b"
 
@@ -285,23 +298,9 @@ class CalcuBroBot:
         }
 
         try:
-            if self.client is not None:
-                chat = self.client.chat.completions.create(**payload)
-                msg = chat.choices[0].message
-                tool_calls = msg.tool_calls
-                content = msg.content
-                if tool_calls:
-                    resultados = []
-                    for call in tool_calls:
-                        fn = FUNC_MAP.get(call.function.name)
-                        if fn:
-                            args = json.loads(call.function.arguments or "{}")
-                            resultados.append(fn(**args))
-                    return "\n".join(resultados) if resultados else "Acción completada."
-                return content or "Listo."
-
             msg = _call_groq_rest(self.api_key, payload)
             tool_calls = msg.get("tool_calls") or []
+
             if tool_calls:
                 resultados = []
                 for call in tool_calls:
@@ -311,6 +310,7 @@ class CalcuBroBot:
                         args = json.loads(fn_info.get("arguments") or "{}")
                         resultados.append(fn(**args))
                 return "\n".join(resultados) if resultados else "Acción completada."
+
             return msg.get("content") or "Listo."
         except Exception:
             return _procesar_local(mensaje_usuario)

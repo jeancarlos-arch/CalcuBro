@@ -265,6 +265,79 @@
                     height: '46dp'
                     on_release: root.add_grade()
 
+                # Acciones rápidas de notas
+                BoxLayout:
+                    size_hint_y: None
+                    height: '36dp'
+                    spacing: 8
+
+                    Button:
+                        text: "Cargar de materia"
+                        font_size: '12sp'
+                        bold: True
+                        background_normal: ''
+                        background_down: ''
+                        background_color: (0, 0, 0, 0)
+                        color: app.accent_blue
+                        canvas.before:
+                            Color:
+                                rgba: app.btn_pressed if self.state == 'down' else app.card_color
+                            RoundedRectangle:
+                                pos: self.pos
+                                size: self.size
+                                radius: [dp(10)]
+                            Color:
+                                rgba: app.card_border
+                            Line:
+                                rounded_rectangle: [self.x, self.y, self.width, self.height, dp(10)]
+                                width: dp(1)
+                        on_release: root.load_from_subject()
+
+                    Button:
+                        text: "Repartir pesos"
+                        font_size: '12sp'
+                        bold: True
+                        background_normal: ''
+                        background_down: ''
+                        background_color: (0, 0, 0, 0)
+                        color: app.accent_blue
+                        canvas.before:
+                            Color:
+                                rgba: app.btn_pressed if self.state == 'down' else app.card_color
+                            RoundedRectangle:
+                                pos: self.pos
+                                size: self.size
+                                radius: [dp(10)]
+                            Color:
+                                rgba: app.card_border
+                            Line:
+                                rounded_rectangle: [self.x, self.y, self.width, self.height, dp(10)]
+                                width: dp(1)
+                        on_release: root.distribute_weights_equally()
+
+                    Button:
+                        text: "Limpiar"
+                        font_size: '12sp'
+                        bold: True
+                        size_hint_x: 0.72
+                        background_normal: ''
+                        background_down: ''
+                        background_color: (0, 0, 0, 0)
+                        color: app.orange_color
+                        canvas.before:
+                            Color:
+                                rgba: app.btn_pressed if self.state == 'down' else app.card_color
+                            RoundedRectangle:
+                                pos: self.pos
+                                size: self.size
+                                radius: [dp(10)]
+                            Color:
+                                rgba: app.card_border
+                            Line:
+                                rounded_rectangle: [self.x, self.y, self.width, self.height, dp(10)]
+                                width: dp(1)
+                        on_release: root.clear_all_grades()
+
                 # 4. Simulador de nota en lo pendiente
                 DarkCard:
                     Label:

@@ -21,10 +21,25 @@ from services.notifications import (
 
 
 def resolve_data_file():
-    """Obtiene la ruta de studymate_data.json pasada por argumento o usa la ruta por defecto."""
+    """Obtiene la ruta persistente de studymate_data.json compartida con la app principal."""
     arg_path = os.environ.get('PYTHON_SERVICE_ARGUMENT', '').strip()
     if arg_path:
         return arg_path
+
+    if 'ANDROID_ARGUMENT' in os.environ or 'PYTHON_SERVICE_ARGUMENT' in os.environ:
+        try:
+            from jnius import autoclass
+            service = autoclass('org.kivy.android.PythonService').mService
+            if service:
+                files_dir = service.getApplicationContext().getFilesDir().getAbsolutePath()
+                return os.path.join(files_dir, 'studymate_data.json')
+            activity = autoclass('org.kivy.android.PythonActivity').mActivity
+            if activity:
+                files_dir = activity.getFilesDir().getAbsolutePath()
+                return os.path.join(files_dir, 'studymate_data.json')
+        except Exception as exc:
+            print(f"[StudyMateNotifier] Error resolviendo ruta Android: {exc}")
+
     return os.path.join(BASE_DIR, 'studymate_data.json')
 
 

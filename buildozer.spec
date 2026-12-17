@@ -13,17 +13,21 @@ package.domain = org.studymate
 source.dir = .
 
 # (list) Source files to include (let empty to include all the files)
-source.include_exts = py,png,jpg,jpeg,webp,kv,ttf,json
+source.include_exts = py,png,jpg,jpeg,webp,kv,atlas,ttf
 
 # (list) List of inclusions using pattern matching
-source.exclude_dirs = tests,bin,.git,venv,__pycache__
+source.exclude_dirs = venv,.git,__pycache__,.buildozer,bin
 
 # (str) Application versioning (method 1)
 version = 1.0.0
 
+# (str) Icon and presplash of the application
+icon.filename = %(source.dir)s/img/choclito_2.png
+presplash.filename = %(source.dir)s/img/choclito_2.png
+
 # (list) Application requirements
 # comma separated e.g. requirements = sqlite3,kivy
-requirements = python3,kivy==2.3.0,plyer,pyjnius,android,openssl,pillow
+requirements = python3,kivy==2.3.0,plyer,pyjnius,android,openssl,pillow,python-dotenv,certifi
 
 # (str) Supported orientation (one of landscape, sensorLandscape, portrait, sensorPortrait or all)
 orientation = portrait
@@ -32,7 +36,7 @@ orientation = portrait
 fullscreen = 0
 
 # (list) Permissions
-android.permissions = INTERNET,CAMERA,POST_NOTIFICATIONS,FOREGROUND_SERVICE,FOREGROUND_SERVICE_DATA_SYNC,WAKE_LOCK,RECEIVE_BOOT_COMPLETED,VIBRATE,READ_MEDIA_IMAGES,READ_EXTERNAL_STORAGE
+android.permissions = INTERNET,CAMERA,RECORD_AUDIO,POST_NOTIFICATIONS,FOREGROUND_SERVICE,FOREGROUND_SERVICE_DATA_SYNC,WAKE_LOCK,RECEIVE_BOOT_COMPLETED,VIBRATE,READ_MEDIA_IMAGES,READ_EXTERNAL_STORAGE
 
 # (int) Target Android API, should be as high as possible.
 android.api = 34
