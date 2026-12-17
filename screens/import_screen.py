@@ -299,7 +299,7 @@ class ImportScreen(Screen):
         """Usa la cámara nativa en Android con plyer o abre el selector de archivo en PC."""
         if platform == 'android':
             try:
-                from android.permissions import Permission, check_permission, request_permissions
+                from android.permissions import Permission, check_permission, request_permissions  # pyright: ignore[reportMissingImports]
                 cam_perm = getattr(Permission, 'CAMERA', 'android.permission.CAMERA')
                 if not check_permission(cam_perm):
                     request_permissions([cam_perm])
@@ -359,22 +359,112 @@ class ImportScreen(Screen):
 
     def confirm_save(self):
         days_names = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes']
-        store = App.get_running_app().data_store
 
+        app = App.get_running_app()
+        store = app.data_store
+
+        # Normalizar nombres para comparar sin distinguir mayúsculas
+        def normalizar(texto):
+            return ' '.join(str(texto).strip().casefold().split())
+
+        # 1. Eliminar materias duplicadas que ya estén guardadas
+        existing_subjects = set()
+        unique_subjects = []
+
+        for subject in store.subjects:
+            name = normalizar(subject.get('n', ''))
+
+            if name and name not in existing_subjects:
+                unique_subjects.append(subject)
+                existing_subjects.add(name)
+
+        store.subjects[:] = unique_subjects
+
+        # 2. Eliminar clases duplicadas del horario
+        for day_classes in store.schedule:
+            existing_classes = set()
+            unique_classes = []
+
+            for item in day_classes:
+                class_name = normalizar(item.get('n', ''))
+                class_hours = normalizar(item.get('h', ''))
+
+                class_key = (class_name, class_hours)
+
+                if class_key not in existing_classes:
+                    unique_classes.append(item)
+                    existing_classes.add(class_key)
+
+            day_classes[:] = unique_classes
+
+        # 3. Guardar las clases reconocidas
         for form in self.form_inputs:
-            name = form['n'].text.strip() or "Materia"
+            raw_name = form['n'].text.strip()
+
+            if not raw_name:
+                continue
+
+            name = raw_name
             day_text = form['d'].text
             day_idx = days_names.index(day_text) if day_text in days_names else 0
+
             room = form['a'].text.strip() or "Aula"
             hours = form['h'].text.strip() or "08:00 – 10:00"
 
+            # Evitar clases repetidas en el mismo día y horario
             if day_idx < len(store.schedule):
-                store.schedule[day_idx].append({'n': name, 'h': hours, 'a': room})
-                store.schedule[day_idx].sort(key=lambda x: x.get('h', ''))
+                existing_classes = {
+                    (
+                        normalizar(item.get('n', '')),
+                        normalizar(item.get('h', ''))
+                    )
+                    for item in store.schedule[day_idx]
+                }
 
+                class_key = (normalizar(name), normalizar(hours))
+
+                if class_key not in existing_classes:
+                    store.schedule[day_idx].append({
+                        'n': name,
+                        'h': hours,
+                        'a': room
+                    })
+
+                    store.schedule[day_idx].sort(
+                        key=lambda item: item.get('h', '')
+                    )
+
+            # Registrar la materia solamente una vez
+            subject_key = normalizar(name)
+
+            if subject_key not in existing_subjects:
+                new_subject = {
+                    'n': name,
+                    'teacher': '',
+                    'pmin': 7.0,
+                    'pgoal': 8.5,
+                    'a': 0.0,
+                    'p': 0.0,
+                    'categories': [
+                        {'n': 'Deberes', 'w': 20, 'm': 'a', 'it': []},
+                        {'n': 'Lecciones', 'w': 15, 'm': 'a', 'it': []},
+                        {'n': 'Proyecto', 'w': 20, 'm': 'a', 'it': []},
+                        {'n': 'Examen final', 'w': 45, 'm': 'a', 'it': []}
+                    ]
+                }
+
+                store.subjects.append(new_subject)
+                existing_subjects.add(subject_key)
+
+        # 4. Guardar los cambios
         store.save_data()
-        App.get_running_app().show_toast("Horario importado y guardado")
-        App.get_running_app().go_screen('schedule', clear_history=True)
+
+        # 5. Actualizar la pantalla de materias
+        if hasattr(app, 'sm') and app.sm.has_screen('subjects'):
+            app.sm.get_screen('subjects').refresh_subjects()
+
+        app.show_toast("Horario y materias guardados correctamente")
+        app.go_screen('schedule', clear_history=True)
 
     def discard(self):
         App.get_running_app().go_screen('schedule')
