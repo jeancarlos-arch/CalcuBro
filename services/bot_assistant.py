@@ -4,6 +4,8 @@ import json
 import urllib.request
 from kivy.app import App
 
+from services.net_utils import get_ssl_context
+
 try:
     from dotenv import load_dotenv
 except ImportError:
@@ -242,7 +244,7 @@ def _call_groq_rest(api_key, payload):
         },
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=20) as resp:
+    with urllib.request.urlopen(req, timeout=20, context=get_ssl_context()) as resp:
         data = json.loads(resp.read().decode("utf-8"))
     return data["choices"][0]["message"]
 

@@ -7,9 +7,12 @@ import json
 import mimetypes
 import os
 import re
+import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
+
+from services.net_utils import get_ssl_context
 
 DAY_TOKENS = [
     (0, ('lunes', 'lun')),
@@ -381,7 +384,7 @@ def _ocr_with_gemini(image_path, api_key):
         headers={'Content-Type': 'application/json'},
         method='POST',
     )
-    with urllib.request.urlopen(req, timeout=25) as resp:
+    with urllib.request.urlopen(req, timeout=25, context=get_ssl_context()) as resp:
         body = json.loads(resp.read().decode('utf-8'))
 
     text = body['candidates'][0]['content']['parts'][0]['text']
@@ -424,7 +427,7 @@ def _ocr_with_ocrspace(image_path, api_key):
         headers={'Content-Type': 'application/x-www-form-urlencoded'},
         method='POST',
     )
-    with urllib.request.urlopen(req, timeout=25) as resp:
+    with urllib.request.urlopen(req, timeout=25, context=get_ssl_context()) as resp:
         body = json.loads(resp.read().decode('utf-8'))
 
     if body.get('IsErroredOnProcessing'):
@@ -460,7 +463,10 @@ def extract_schedule_from_image(image_path):
         if exc.code == 429:
             return [], '', 'Límite gratuito de OCR alcanzado (429). Intenta más tarde o agrega el horario manualmente.'
         return [], '', f'Error del servidor OCR (HTTP {exc.code}).'
-    except urllib.error.URLError:
-        return [], '', 'Sin conexión a internet para ejecutar el OCR.'
+    except urllib.error.URLError as exc:
+        reason = getattr(exc, 'reason', exc)
+        if isinstance(reason, ssl.SSLError) or 'CERTIFICATE_VERIFY_FAILED' in str(reason):
+            return [], '', f'Error de certificado SSL al conectar con el OCR: {reason}'
+        return [], '', f'No se pudo conectar con el servidor OCR ({reason}). Verifica tu internet.'
     except Exception as exc:
         return [], '', f'No se pudo leer el horario: {exc}'
