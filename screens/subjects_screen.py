@@ -493,10 +493,10 @@ class SubjectsScreen(Screen):
                     width=1
                 )
 
-                def update_card(obj, val):
-                    rect.pos = obj.pos
-                    rect.size = obj.size
-                    l_rect.rounded_rectangle = [
+                def update_card(obj, val, r=rect, l=l_rect):
+                    r.pos = obj.pos
+                    r.size = obj.size
+                    l.rounded_rectangle = [
                         obj.x, obj.y, obj.width, obj.height, 12
                     ]
 
@@ -588,13 +588,13 @@ class SubjectsScreen(Screen):
                     radius=[3]
                 )
 
-                def update_bar(w, val):
-                    r_bg.pos = w.pos
-                    r_bg.size = w.size
+                def update_bar(w, val, rb=r_bg, rf=r_fill, ev=evaluated):
+                    rb.pos = w.pos
+                    rb.size = w.size
 
-                    r_fill.pos = w.pos
-                    r_fill.size = (
-                        w.width * (min(100, max(0, evaluated)) / 100.0),
+                    rf.pos = w.pos
+                    rf.size = (
+                        w.width * (min(100, max(0, ev)) / 100.0),
                         w.height
                     )
 

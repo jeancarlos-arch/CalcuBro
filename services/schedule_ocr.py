@@ -1,6 +1,7 @@
 """Servicio de reconocimiento de horarios desde imagen (OCR gratuito y parser de clases)."""
 
 import base64
+import difflib
 import io
 import json
 import mimetypes
@@ -211,6 +212,48 @@ def parse_ocr_overlay(overlay_data):
     return classes
 
 
+def _strip_level_prefix(name):
+    return re.sub(r'^[IVX]{1,4}\s*-\s*[A-Z]{1,4}\s+', '', name.strip(), flags=re.IGNORECASE)
+
+
+def _unify_similar_subjects(classes):
+    """Unifica variantes con pequeños errores de OCR de la misma materia usando el nombre más completo."""
+    if len(classes) < 2:
+        return classes
+
+    canonical_names = []
+    for item in classes:
+        name = re.sub(r'\s+', ' ', item.get('n', '')).strip()
+        if not name:
+            continue
+        base_new = _strip_level_prefix(name).casefold()
+        matched_idx = None
+        for idx, existing in enumerate(canonical_names):
+            base_ex = _strip_level_prefix(existing).casefold()
+            ratio = difflib.SequenceMatcher(None, base_new, base_ex).ratio()
+            if ratio >= 0.80:
+                matched_idx = idx
+                break
+        if matched_idx is not None:
+            if len(name) > len(canonical_names[matched_idx]):
+                canonical_names[matched_idx] = name
+        else:
+            canonical_names.append(name)
+
+    for item in classes:
+        name = re.sub(r'\s+', ' ', item.get('n', '')).strip()
+        if not name:
+            continue
+        base_new = _strip_level_prefix(name).casefold()
+        for existing in canonical_names:
+            base_ex = _strip_level_prefix(existing).casefold()
+            if difflib.SequenceMatcher(None, base_new, base_ex).ratio() >= 0.80:
+                item['n'] = existing
+                break
+
+    return classes
+
+
 def parse_schedule_text(raw_text):
     """Convierte texto OCR de un horario en una lista de clases {'n', 'd', 'h', 'a', 'fl'}."""
     if not raw_text or not raw_text.strip():
@@ -370,6 +413,7 @@ def _ocr_with_ocrspace(image_path, api_key):
         'base64Image': f"data:{mime};base64,{b64_img}",
         'language': 'spa',
         'isTable': 'true',
+        'scale': 'true',
         'isOverlayRequired': 'true',
         'OCREngine': '2',
     }).encode('utf-8')
@@ -394,8 +438,8 @@ def _ocr_with_ocrspace(image_path, api_key):
     if parsed_results and parsed_results[0].get('TextOverlay'):
         grid_classes = parse_ocr_overlay(parsed_results[0]['TextOverlay'])
         if grid_classes:
-            return grid_classes, raw_text
-    return parse_schedule_text(raw_text), raw_text
+            return _unify_similar_subjects(grid_classes), raw_text
+    return _unify_similar_subjects(parse_schedule_text(raw_text)), raw_text
 
 
 def extract_schedule_from_image(image_path):

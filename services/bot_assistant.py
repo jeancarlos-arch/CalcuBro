@@ -1,9 +1,35 @@
 import os
 import re
 import json
-from dotenv import load_dotenv
-from groq import Groq
+import urllib.request
 from kivy.app import App
+
+try:
+    from dotenv import load_dotenv
+except ImportError:
+    def load_dotenv(override=False):
+        env_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
+        if not os.path.exists(env_path):
+            return False
+        try:
+            with open(env_path, "r", encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line or line.startswith("#") or "=" not in line:
+                        continue
+                    k, v = line.split("=", 1)
+                    k = k.strip()
+                    v = v.strip().strip('"').strip("'")
+                    if override or k not in os.environ:
+                        os.environ[k] = v
+            return True
+        except Exception:
+            return False
+
+try:
+    from groq import Groq
+except ImportError:
+    Groq = None
 
 load_dotenv(override=True)
 
@@ -204,15 +230,32 @@ def _procesar_local(mensaje: str) -> str:
     )
 
 
+def _call_groq_rest(api_key, payload):
+    """Llama directamente a la API REST de Groq usando urllib (compatible con Android sin pydantic-core)."""
+    req = urllib.request.Request(
+        "https://api.groq.com/openai/v1/chat/completions",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "User-Agent": "StudyMate/1.0",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    return data["choices"][0]["message"]
+
+
 class CalcuBroBot:
     def __init__(self):
         load_dotenv(override=True)
-        api_key = os.getenv("GROQ_API_KEY")
-        self.client = Groq(api_key=api_key) if api_key else None
+        self.api_key = os.getenv("GROQ_API_KEY")
+        self.client = Groq(api_key=self.api_key) if (self.api_key and Groq is not None) else None
         self.model_id = "openai/gpt-oss-120b"
 
     def procesar_mensaje(self, mensaje_usuario: str) -> str:
-        if not self.client:
+        if not self.api_key:
             return _procesar_local(mensaje_usuario)
 
         store = _get_store()
@@ -230,28 +273,44 @@ class CalcuBroBot:
             + ("\n".join(contexto_materias) if contexto_materias else "Ninguna materia registrada aún.")
         )
 
-        try:
-            chat = self.client.chat.completions.create(
-                model=self.model_id,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": mensaje_usuario},
-                ],
-                tools=TOOLS_SCHEMA,
-                tool_choice="auto",
-                temperature=0.2,
-            )
-            msg = chat.choices[0].message
+        payload = {
+            "model": self.model_id,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": mensaje_usuario},
+            ],
+            "tools": TOOLS_SCHEMA,
+            "tool_choice": "auto",
+            "temperature": 0.2,
+        }
 
-            if msg.tool_calls:
+        try:
+            if self.client is not None:
+                chat = self.client.chat.completions.create(**payload)
+                msg = chat.choices[0].message
+                tool_calls = msg.tool_calls
+                content = msg.content
+                if tool_calls:
+                    resultados = []
+                    for call in tool_calls:
+                        fn = FUNC_MAP.get(call.function.name)
+                        if fn:
+                            args = json.loads(call.function.arguments or "{}")
+                            resultados.append(fn(**args))
+                    return "\n".join(resultados) if resultados else "Acción completada."
+                return content or "Listo."
+
+            msg = _call_groq_rest(self.api_key, payload)
+            tool_calls = msg.get("tool_calls") or []
+            if tool_calls:
                 resultados = []
-                for call in msg.tool_calls:
-                    fn = FUNC_MAP.get(call.function.name)
+                for call in tool_calls:
+                    fn_info = call.get("function") or {}
+                    fn = FUNC_MAP.get(fn_info.get("name"))
                     if fn:
-                        args = json.loads(call.function.arguments or "{}")
+                        args = json.loads(fn_info.get("arguments") or "{}")
                         resultados.append(fn(**args))
                 return "\n".join(resultados) if resultados else "Acción completada."
-
-            return msg.content or "Listo."
+            return msg.get("content") or "Listo."
         except Exception:
             return _procesar_local(mensaje_usuario)
