@@ -18,6 +18,10 @@ source.include_exts = py,png,jpg,jpeg,webp,kv,ttf,json
 # (list) List of inclusions using pattern matching
 source.exclude_dirs = tests,bin,.git,venv,__pycache__
 
+# (str) Icon and presplash of the application
+icon.filename = %(source.dir)s/img/choclito_1.png
+presplash.filename = %(source.dir)s/img/choclito_1.png
+
 # (str) Application versioning (method 1)
 version = 1.0.0
 

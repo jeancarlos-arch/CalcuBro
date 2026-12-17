@@ -625,7 +625,12 @@ class DataStore:
         'calcubro_data.json'
     )
 
-    def __init__(self):
+    def __init__(self, data_dir=None):
+        if data_dir:
+            os.makedirs(data_dir, exist_ok=True)
+            self.DATA_FILE = os.path.join(data_dir, 'studymate_data.json')
+            self.LEGACY_DATA_FILE = os.path.join(data_dir, 'calcubro_data.json')
+
         # Datos del perfil
         self.student_name = ""
         self.student_career = ""
@@ -1005,7 +1010,9 @@ class StudyMateApp(App):
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
-        self.data_store = DataStore()
+        from kivy.utils import platform
+        data_dir = self.user_data_dir if platform == 'android' else None
+        self.data_store = DataStore(data_dir=data_dir)
         self.history_stack = []
         self._notified_keys = set()
         self._last_tip_idx = -1
