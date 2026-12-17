@@ -616,17 +616,20 @@ class ScheduleScreen(Screen):
             lbl_time.bind(size=lbl_time.setter('text_size'))
             top_row.add_widget(lbl_time)
 
+            from kivy.metrics import dp
+
             lbl_name = Label(
                 text=f"[b]{c.get('n', '')}[/b]",
                 markup=True,
                 color=text_p,
                 font_size='15sp',
                 halign='left',
-                valign='middle',
+                valign='top',
                 size_hint_y=None,
-                height='24dp'
+                height=dp(24)
             )
-            lbl_name.bind(size=lbl_name.setter('text_size'))
+            lbl_name.bind(width=lambda inst, val: setattr(inst, 'text_size', (val, None)))
+            lbl_name.bind(texture_size=lambda inst, ts: setattr(inst, 'height', max(dp(24), ts[1])))
 
             room_str = (
                 f"[font=MaterialIcons][/font]  Aula: {c.get('a', '')}"
@@ -652,7 +655,13 @@ class ScheduleScreen(Screen):
 
             from kivy.uix.relativelayout import RelativeLayout
 
-            rl = RelativeLayout(size_hint_y=None, height='86dp')
+            rl = RelativeLayout(size_hint_y=None, height=dp(86))
+            lbl_name.bind(
+                height=lambda inst, h, c_box=card, r_box=rl: (
+                    setattr(c_box, 'height', max(dp(86), h + dp(66))),
+                    setattr(r_box, 'height', max(dp(86), h + dp(66))),
+                )
+            )
 
             btn_click = Button(
                 background_color=(0, 0, 0, 0),
