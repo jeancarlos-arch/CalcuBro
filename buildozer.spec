@@ -44,12 +44,6 @@ android.api = 34
 # (int) Minimum API your APK / AAB will support.
 android.minapi = 24
 
-# (int) Target Android API, should be as high as possible.
-android.api = 34
-
-# (int) Minimum API your APK / AAB will support.
-android.minapi = 24
-
 # (str) Android Build Tools version to use
 android.build_tools_version = 34.0.0
 
