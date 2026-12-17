@@ -1284,24 +1284,29 @@ class StudyMateApp(App):
             self.screen_bg_color = (r, g, b, 1.0)
 
     def set_bg_image(self, image_path):
-        """Copia la imagen elegida a assets/ y la aplica como fondo global persistente."""
-        if not image_path or not os.path.exists(image_path):
+        """Copia la imagen elegida (ruta o content://) y la aplica como fondo global persistente."""
+        if not image_path:
             return False
-        import shutil
-        assets_dir = os.path.join(base_dir, 'assets')
-        os.makedirs(assets_dir, exist_ok=True)
-        _, ext = os.path.splitext(image_path)
-        ext = ext.lower() if ext else '.png'
-        dest_path = os.path.join(assets_dir, f'user_bg{ext}')
-        try:
-            if os.path.abspath(image_path) != os.path.abspath(dest_path):
-                shutil.copy2(image_path, dest_path)
-        except Exception:
-            dest_path = image_path
 
-        self.bg_image = dest_path
+        from kivy.utils import platform
+        from services.android_media import copy_image_to_local
+
+        target_dir = self.user_data_dir if platform == 'android' else os.path.join(base_dir, 'assets')
+        os.makedirs(target_dir, exist_ok=True)
+
+        _, ext = os.path.splitext(str(image_path).split('?')[0])
+        ext = ext.lower() if ext in ('.png', '.jpg', '.jpeg', '.webp', '.bmp') else '.jpg'
+        dest_path = os.path.join(target_dir, f'user_bg{ext}')
+
+        copied = copy_image_to_local(image_path, dest_path)
+        if not copied or not os.path.exists(copied):
+            return False
+
+        if self.bg_image == copied:
+            self.bg_image = ""
+        self.bg_image = copied
         if hasattr(self, 'data_store') and self.data_store:
-            self.data_store.custom_bg_image = dest_path
+            self.data_store.custom_bg_image = copied
             self.data_store.save_data()
         return True
 

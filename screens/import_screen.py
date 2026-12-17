@@ -404,8 +404,16 @@ class ImportScreen(Screen):
         current_activity.startActivityForResult(cam_intent, REQUEST_CAMERA_CAPTURE)
 
     def _on_image_selected(self, image_path):
-        if image_path and os.path.exists(image_path):
-            self.selected_image_path = image_path
+        resolved = image_path
+        if image_path and str(image_path).startswith('content://'):
+            from services.android_media import copy_image_to_local
+            app = App.get_running_app()
+            target_dir = app.user_data_dir if app else os.path.dirname(os.path.abspath(__file__))
+            dest = os.path.join(target_dir, 'horario_galeria.jpg')
+            resolved = copy_image_to_local(image_path, dest)
+
+        if resolved and os.path.exists(resolved):
+            self.selected_image_path = resolved
             self.set_step(1)
         else:
             app = App.get_running_app()
