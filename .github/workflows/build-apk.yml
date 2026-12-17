@@ -32,9 +32,9 @@ jobs:
           path: |
             .buildozer
             ~/.buildozer
-          key: ${{ runner.os }}-buildozer-${{ hashFiles('buildozer.spec') }}
+          key: ${{ runner.os }}-buildozer-v2-${{ hashFiles('buildozer.spec') }}
           restore-keys: |
-            ${{ runner.os }}-buildozer-
+            ${{ runner.os }}-buildozer-v2-
 
       - name: Install system dependencies
         run: |
@@ -52,21 +52,49 @@ jobs:
 
       - name: Fix Buildozer build-tools rc selection
         run: |
-          python -c "
-          import inspect, buildozer.targets.android as mod
+          python - << 'EOF'
+          import inspect, re, sys, buildozer.targets.android as mod
           path = inspect.getfile(mod)
           with open(path, 'r', encoding='utf-8') as f:
               src = f.read()
-          old = 'build_tools_versions = ['
-          if old in src:
-              src = src.replace(
-                  'available_packages = self._read_available_packages()',
-                  'available_packages = [p for p in self._read_available_packages() if \"rc\" not in str(p) and \"-alpha\" not in str(p) and \"-beta\" not in str(p)]'
+
+          patched = False
+
+          # Caso 1: paquete en formato "build-tools;X.Y.Z" dentro de list comprehension / regex
+          if "build-tools;" in src:
+              new_src = src.replace(
+                  "f'build-tools;{build_tools_version}'",
+                  "f'build-tools;{build_tools_version}' if 'rc' not in str(build_tools_version) else 'build-tools;34.0.0'"
               )
-              with open(path, 'w', encoding='utf-8') as f:
-                  f.write(src)
-              print('Patched:', path)
-          "
+              new_src = new_src.replace(
+                  "'build-tools;{}'.format(build_tools_version)",
+                  "'build-tools;{}'.format(build_tools_version) if 'rc' not in str(build_tools_version) else 'build-tools;34.0.0'"
+              )
+              new_src = new_src.replace(
+                  '"build-tools;{}".format(build_tools_version)',
+                  '"build-tools;{}".format(build_tools_version) if "rc" not in str(build_tools_version) else "build-tools;34.0.0"'
+              )
+              # También filtrar en cualquier parseo de paquetes build-tools
+              new_src = re.sub(
+                  r"(build_tools_versions\s*=\s*sorted\([^\n]+\))",
+                  r"\1\n        build_tools_versions = [v for v in build_tools_versions if 'rc' not in str(v) and '-' not in str(v)] or ['34.0.0']",
+                  new_src
+              )
+              if new_src != src:
+                  src = new_src
+                  patched = True
+
+          if not patched:
+              print("Could not auto-patch build_tools_version; lines mentioning build-tools / build_tools:")
+              for i, line in enumerate(src.splitlines(), 1):
+                  if 'build-tools' in line or 'build_tools' in line:
+                      print(f"{i}: {line}")
+              sys.exit(1)
+
+          with open(path, 'w', encoding='utf-8') as f:
+              f.write(src)
+          print("Successfully patched:", path)
+          EOF
 
       - name: Inject GROQ_API_KEY if configured
         env:
