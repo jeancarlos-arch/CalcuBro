@@ -22,40 +22,37 @@ def copy_image_to_local(source_uri_or_path, dest_path):
             from jnius import autoclass
             PythonActivity = autoclass('org.kivy.android.PythonActivity')
             Uri = autoclass('android.net.Uri')
-            BuildVersion = autoclass('android.os.Build$VERSION')
+            BitmapFactory = autoclass('android.graphics.BitmapFactory')
+            CompressFormat = autoclass('android.graphics.Bitmap$CompressFormat')
+            File = autoclass('java.io.File')
+            FileOutputStream = autoclass('java.io.FileOutputStream')
+            JavaString = autoclass('java.lang.String')
+
             resolver = PythonActivity.mActivity.getContentResolver()
-            in_stream = resolver.openInputStream(Uri.parse(src))
+            in_stream = resolver.openInputStream(Uri.parse(JavaString(src)))
             if in_stream is None:
                 return None
 
+            out_s = None
             try:
-                if BuildVersion.SDK_INT >= 26:
-                    Files = autoclass('java.nio.file.Files')
-                    Paths = autoclass('java.nio.file.Paths')
-                    StandardCopyOption = autoclass('java.nio.file.StandardCopyOption')
-                    JavaString = autoclass('java.lang.String')
-                    Files.copy(
-                        in_stream,
-                        Paths.get(JavaString(dest_path)),
-                        StandardCopyOption.REPLACE_EXISTING,
-                    )
-                else:
-                    BitmapFactory = autoclass('android.graphics.BitmapFactory')
-                    CompressFormat = autoclass('android.graphics.Bitmap$CompressFormat')
-                    FileOutputStream = autoclass('java.io.FileOutputStream')
-                    JavaString = autoclass('java.lang.String')
-                    bmp = BitmapFactory.decodeStream(in_stream)
-                    if bmp is None:
-                        return None
-                    out_s = FileOutputStream(JavaString(dest_path))
-                    bmp.compress(CompressFormat.JPEG, 92, out_s)
-                    out_s.flush()
-                    out_s.close()
+                bmp = BitmapFactory.decodeStream(in_stream)
+                if bmp is None:
+                    return None
+                out_file = File(JavaString(dest_path))
+                out_s = FileOutputStream(out_file)
+                bmp.compress(CompressFormat.JPEG, 92, out_s)
+                out_s.flush()
+                bmp.recycle()
             finally:
                 try:
                     in_stream.close()
                 except Exception:
                     pass
+                if out_s is not None:
+                    try:
+                        out_s.close()
+                    except Exception:
+                        pass
 
             return dest_path if os.path.exists(dest_path) and os.path.getsize(dest_path) > 0 else None
         except Exception as exc:
@@ -92,11 +89,14 @@ def launch_android_gallery(on_uri_selected, request_code=9103):
             activity.unbind(on_activity_result=_on_result)
         except Exception:
             pass
-        if res_code == Activity.RESULT_OK and intent_data is not None:
-            uri = intent_data.getData()
-            if uri is not None:
-                uri_str = uri.toString()
-                Clock.schedule_once(lambda dt: on_uri_selected(uri_str), 0)
+        try:
+            if res_code == Activity.RESULT_OK and intent_data is not None:
+                uri = intent_data.getData()
+                if uri is not None:
+                    uri_str = uri.toString()
+                    Clock.schedule_once(lambda dt: on_uri_selected(uri_str), 0)
+        except Exception as exc:
+            print(f"[android_media] Error en resultado galería: {exc}")
 
     activity.bind(on_activity_result=_on_result)
     intent = Intent(Intent.ACTION_OPEN_DOCUMENT)

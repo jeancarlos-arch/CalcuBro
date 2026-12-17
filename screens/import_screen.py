@@ -347,74 +347,82 @@ class ImportScreen(Screen):
 
     def _launch_android_camera(self):
         """Lanza ACTION_IMAGE_CAPTURE usando content:// URI de MediaStore (compatible Android 7-15)."""
-        import time
-        from jnius import autoclass
-        from android import activity  # pyright: ignore[reportMissingImports]
-        from services.android_media import copy_image_to_local
+        try:
+            import time
+            from jnius import autoclass, cast
+            from android import activity  # pyright: ignore[reportMissingImports]
+            from services.android_media import copy_image_to_local
 
-        REQUEST_CAMERA_CAPTURE = 9102
-        PythonActivity = autoclass('org.kivy.android.PythonActivity')
-        Intent = autoclass('android.content.Intent')
-        MediaStore = autoclass('android.provider.MediaStore')
-        MediaImages = autoclass('android.provider.MediaStore$Images$Media')
-        ContentValues = autoclass('android.content.ContentValues')
-        BuildVersion = autoclass('android.os.Build$VERSION')
-        JavaString = autoclass('java.lang.String')
+            REQUEST_CAMERA_CAPTURE = 9102
+            PythonActivity = autoclass('org.kivy.android.PythonActivity')
+            Intent = autoclass('android.content.Intent')
+            MediaStore = autoclass('android.provider.MediaStore')
+            MediaImages = autoclass('android.provider.MediaStore$Images$Media')
+            ContentValues = autoclass('android.content.ContentValues')
+            BuildVersion = autoclass('android.os.Build$VERSION')
+            JavaString = autoclass('java.lang.String')
 
-        current_activity = PythonActivity.mActivity
-        resolver = current_activity.getContentResolver()
+            current_activity = PythonActivity.mActivity
+            resolver = current_activity.getContentResolver()
 
-        values = ContentValues()
-        values.put(JavaString('_display_name'), JavaString(f'calcubro_horario_{int(time.time())}.jpg'))
-        values.put(JavaString('mime_type'), JavaString('image/jpeg'))
-        if BuildVersion.SDK_INT >= 29:
-            values.put(JavaString('relative_path'), JavaString('Pictures/CalcuBro'))
-        image_uri = resolver.insert(MediaImages.EXTERNAL_CONTENT_URI, values)
-        if image_uri is None:
-            raise RuntimeError("No se pudo crear archivo temporal en MediaStore")
+            values = ContentValues()
+            values.put(JavaString('_display_name'), JavaString(f'calcubro_horario_{int(time.time())}.jpg'))
+            values.put(JavaString('mime_type'), JavaString('image/jpeg'))
+            if BuildVersion.SDK_INT >= 29:
+                values.put(JavaString('relative_path'), JavaString('Pictures/CalcuBro'))
+            image_uri = resolver.insert(MediaImages.EXTERNAL_CONTENT_URI, values)
+            if image_uri is None:
+                raise RuntimeError("No se pudo crear archivo temporal en MediaStore")
 
-        image_uri_str = image_uri.toString()
+            image_uri_str = image_uri.toString()
 
-        def _on_activity_result(request_code, result_code, intent_data):
-            if request_code != REQUEST_CAMERA_CAPTURE:
-                return
-            try:
-                activity.unbind(on_activity_result=_on_activity_result)
-            except Exception:
-                pass
-
-            Activity = autoclass('android.app.Activity')
-            if result_code != Activity.RESULT_OK:
+            def _on_activity_result(request_code, result_code, intent_data):
+                if request_code != REQUEST_CAMERA_CAPTURE:
+                    return
                 try:
-                    resolver.delete(image_uri, None, None)
+                    activity.unbind(on_activity_result=_on_activity_result)
                 except Exception:
                     pass
-                return
 
-            try:
-                app = App.get_running_app()
-                target_dir = app.user_data_dir if app else os.path.dirname(os.path.abspath(__file__))
-                os.makedirs(target_dir, exist_ok=True)
-                photo_path = os.path.join(target_dir, 'horario_captura.jpg')
-                copied = copy_image_to_local(image_uri_str, photo_path)
-                if copied:
-                    Clock.schedule_once(lambda dt: self._on_image_selected(copied), 0)
-                else:
+                try:
+                    Activity = autoclass('android.app.Activity')
+                    if result_code != Activity.RESULT_OK:
+                        try:
+                            resolver.delete(image_uri, None, None)
+                        except Exception:
+                            pass
+                        return
+
+                    app = App.get_running_app()
+                    target_dir = app.user_data_dir if app else os.path.dirname(os.path.abspath(__file__))
+                    os.makedirs(target_dir, exist_ok=True)
+                    photo_path = os.path.join(target_dir, 'horario_captura.jpg')
+                    copied = copy_image_to_local(image_uri_str, photo_path)
+                    if copied:
+                        Clock.schedule_once(lambda dt: self._on_image_selected(copied), 0)
+                    else:
+                        Clock.schedule_once(
+                            lambda dt: App.get_running_app().show_toast("No se pudo leer la foto capturada"),
+                            0,
+                        )
+                except Exception as copy_exc:
+                    err_txt = str(copy_exc)
                     Clock.schedule_once(
-                        lambda dt: App.get_running_app().show_toast("No se pudo leer la foto capturada"),
+                        lambda dt: App.get_running_app().show_toast(f"Error guardando foto: {err_txt}"),
                         0,
                     )
-            except Exception as copy_exc:
-                Clock.schedule_once(
-                    lambda dt: App.get_running_app().show_toast(f"Error guardando foto: {copy_exc}"),
-                    0,
-                )
 
-        activity.bind(on_activity_result=_on_activity_result)
-        cam_intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
-        cam_intent.putExtra(MediaStore.EXTRA_OUTPUT, image_uri)
-        cam_intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        current_activity.startActivityForResult(cam_intent, REQUEST_CAMERA_CAPTURE)
+            activity.bind(on_activity_result=_on_activity_result)
+            cam_intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+            cam_intent.putExtra(JavaString(MediaStore.EXTRA_OUTPUT), cast('android.os.Parcelable', image_uri))
+            cam_intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            current_activity.startActivityForResult(cam_intent, REQUEST_CAMERA_CAPTURE)
+        except Exception as exc:
+            err_txt = str(exc)
+            Clock.schedule_once(
+                lambda dt: App.get_running_app().show_toast(f"No se pudo abrir la cámara: {err_txt}"),
+                0,
+            )
 
     def _on_image_selected(self, image_path):
         resolved = image_path
