@@ -611,7 +611,6 @@ class SubjectsScreen(Screen):
                 height='100dp'
             )
 
-            # Tarjeta que permite abrir el detalle
             btn_wrapper = Button(
                 background_normal='',
                 background_down='',
@@ -626,7 +625,6 @@ class SubjectsScreen(Screen):
             rl.add_widget(card)
             rl.add_widget(btn_wrapper)
 
-            # Botón único para editar
             btn_edit_overlay = Button(
                 text="",
                 font_name='MaterialIcons',
@@ -646,7 +644,6 @@ class SubjectsScreen(Screen):
 
             rl.add_widget(btn_edit_overlay)
 
-            # Botón único para eliminar
             btn_delete_overlay = Button(
                 text="",
                 font_name='MaterialIcons',
@@ -704,14 +701,8 @@ class SubjectsScreen(Screen):
                 'pgoal': pgoal,
                 'a': 0.0,
                 'p': 0.0,
-                'categories': [
-                    {'n': 'Deberes', 'w': 20, 'm': 'a', 'it': []},
-                    {'n': 'Lecciones', 'w': 15, 'm': 'a', 'it': []},
-                    {'n': 'Proyecto', 'w': 20, 'm': 'a', 'it': []},
-                    {'n': 'Examen final', 'w': 45, 'm': 'a', 'it': []}
-                ]
+                'categories': []
             }
-
             store.subjects.append(new_subj)
 
             app.show_toast(
@@ -811,7 +802,6 @@ class SubjectsScreen(Screen):
             str(removed.get('n', '')).strip().casefold().split()
         )
 
-        # Eliminar las clases que pertenecen a esta materia
         for day_classes in store.schedule:
             day_classes[:] = [
                 item for item in day_classes
@@ -820,13 +810,10 @@ class SubjectsScreen(Screen):
                 ) != subject_name
             ]
 
-        # Guardar los cambios
         store.save_data()
 
-        # Actualizar materias
         self.refresh_subjects()
 
-        # Actualizar horario si la pantalla está disponible
         if hasattr(app, 'sm') and app.sm.has_screen('schedule'):
             app.sm.get_screen('schedule').refresh_classes()
 

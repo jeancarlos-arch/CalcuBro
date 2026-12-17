@@ -805,9 +805,10 @@ class ScheduleScreen(Screen):
         store = app.data_store
 
         total_classes = sum(len(day) for day in store.schedule)
+        total_subjects = len(store.subjects)
 
-        if total_classes == 0:
-            app.show_toast("El horario semanal ya está vacío")
+        if total_classes == 0 and total_subjects == 0:
+            app.show_toast("El horario y las materias ya están vacíos")
             return
 
         modal = ModalView(
@@ -857,8 +858,9 @@ class ScheduleScreen(Screen):
         lbl_desc = Label(
             text=(
                 f"Se eliminarán las {total_classes} clases "
-                "registradas de lunes a viernes. "
-                "Tus materias y calificaciones se conservarán."
+                "del horario semanal, todas tus materias "
+                f"({total_subjects}) y sus calificaciones. "
+                "Esta acción no se puede deshacer."
             ),
             color=app.text_secondary,
             font_size='13sp',
@@ -929,12 +931,28 @@ class ScheduleScreen(Screen):
         app = App.get_running_app()
         store = app.data_store
 
+        # Eliminar todas las clases del horario
         store.schedule[:] = [[] for _ in range(5)]
 
+        # Eliminar todas las materias y sus calificaciones
+        store.subjects.clear()
+
+        # Limpiar la materia seleccionada
+        store.active_subject = ''
+
+        # Guardar los cambios
         store.save_data()
+
+        # Actualizar la pantalla del horario
         self.refresh_classes()
 
-        app.show_toast("Horario semanal eliminado correctamente")
+        # Actualizar la pantalla de materias
+        if hasattr(app, 'sm') and app.sm.has_screen('subjects'):
+            app.sm.get_screen('subjects').refresh_subjects()
+
+        app.show_toast(
+            "Horario, materias y calificaciones eliminados correctamente"
+        )
 
     def toggle_reminder(self, is_active=None):
         new_val = (

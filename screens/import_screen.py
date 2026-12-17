@@ -441,12 +441,7 @@ class ImportScreen(Screen):
                     'pgoal': 8.5,
                     'a': 0.0,
                     'p': 0.0,
-                    'categories': [
-                        {'n': 'Deberes', 'w': 20, 'm': 'a', 'it': []},
-                        {'n': 'Lecciones', 'w': 15, 'm': 'a', 'it': []},
-                        {'n': 'Proyecto', 'w': 20, 'm': 'a', 'it': []},
-                        {'n': 'Examen final', 'w': 45, 'm': 'a', 'it': []}
-                    ]
+                    'categories': []
                 }
 
                 store.subjects.append(new_subject)

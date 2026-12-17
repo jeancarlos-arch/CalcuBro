@@ -612,38 +612,48 @@ GLOBAL_KV = """
 """
 
 
+
 class DataStore:
-    """Almacén central del estado académico de StudyMate con persistencia JSON"""
-    DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'studymate_data.json')
-    LEGACY_DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'calcubro_data.json')
+    """Almacén central de datos con categorías sin pesos ni porcentajes."""
+
+    DATA_FILE = os.path.join(
+        os.path.dirname(os.path.abspath(__file__)),
+        'studymate_data.json'
+    )
+    LEGACY_DATA_FILE = os.path.join(
+        os.path.dirname(os.path.abspath(__file__)),
+        'calcubro_data.json'
+    )
 
     def __init__(self):
-        # Datos del perfil del estudiante
+        # Datos del perfil
         self.student_name = ""
         self.student_career = ""
         self.student_semester = ""
         self.is_logged_in = False
 
-        # Preferencia de tema ('dark' u 'light')
+        # Tema
         self.theme = "dark"
         self.custom_primary_color = None
         self.custom_primary_text = None
         self.custom_bg_image = ""
         self.bg_overlay_alpha = 0.68
 
-        # Materias del semestre
+        # Materias
         self.subjects = []
 
-        # Horario semanal (0: Lunes a 4: Viernes)
+        # Horario semanal
         self.schedule = [[], [], [], [], []]
 
-        # Materia activa seleccionada para detalle
+        # Materia activa
         self.active_subject = ""
 
         # Notificaciones y configuraciones
         self.global_notifications = True
         self.class_notifications = True
         self.mascot_enabled = True
+
+        # Recordatorios y diario
         self.reminders = []
         self.diary_entries = []
         self.diary_questions = [
@@ -654,12 +664,13 @@ class DataStore:
             "¿Cuál fue tu pequeño logro?"
         ]
 
-        # Cargar datos persistidos si existen
         self.load_data()
 
     def save_data(self):
-        """Guarda todo el estado en un archivo JSON local con persistencia completa."""
+        """Guarda los datos de la aplicación."""
+
         import json
+
         payload = {
             'student_name': self.student_name,
             'student_career': self.student_career,
@@ -669,130 +680,293 @@ class DataStore:
             'subjects': self.subjects,
             'schedule': self.schedule,
             'global_notifications': self.global_notifications,
+            'class_notifications': self.class_notifications,
             'custom_primary_color': self.custom_primary_color,
             'custom_primary_text': self.custom_primary_text,
             'custom_bg_image': self.custom_bg_image,
             'bg_overlay_alpha': self.bg_overlay_alpha,
-            'subjects': self.subjects,
-            'schedule': self.schedule,
-            'global_notifications': self.global_notifications,
-            'class_notifications': self.class_notifications,
             'mascot_enabled': self.mascot_enabled,
             'reminders': self.reminders,
             'diary_entries': self.diary_entries
         }
+
         try:
             with open(self.DATA_FILE, 'w', encoding='utf-8') as f:
-                json.dump(payload, f, ensure_ascii=False, indent=2)
+                json.dump(
+                    payload,
+                    f,
+                    ensure_ascii=False,
+                    indent=2
+                )
+
         except Exception as e:
             print(f"[DataStore] Error al guardar datos: {e}")
 
     def load_data(self):
-        """Carga el estado previo desde el archivo JSON si existe."""
+        """Carga los datos guardados anteriormente."""
+
         import json
-        target_path = self.DATA_FILE if os.path.exists(self.DATA_FILE) else (self.LEGACY_DATA_FILE if os.path.exists(self.LEGACY_DATA_FILE) else None)
+
+        target_path = (
+            self.DATA_FILE
+            if os.path.exists(self.DATA_FILE)
+            else (
+                self.LEGACY_DATA_FILE
+                if os.path.exists(self.LEGACY_DATA_FILE)
+                else None
+            )
+        )
+
         if not target_path:
             return
+
         try:
             with open(target_path, 'r', encoding='utf-8') as f:
                 data = json.load(f)
+
             self.student_name = data.get('student_name', '')
             self.student_career = data.get('student_career', '')
             self.student_semester = data.get('student_semester', '')
-            self.is_logged_in = data.get('is_logged_in', bool(self.student_name))
+
+            self.is_logged_in = data.get(
+                'is_logged_in',
+                bool(self.student_name)
+            )
+
             self.theme = data.get('theme', 'dark')
             self.subjects = data.get('subjects', [])
-            self.schedule = data.get('schedule', [[], [], [], [], []])
-            self.global_notifications = data.get('global_notifications', True)
-            self.custom_primary_color = data.get('custom_primary_color', None)
-            self.custom_primary_text = data.get('custom_primary_text', None)
-            self.custom_bg_image = data.get('custom_bg_image', '')
-            self.bg_overlay_alpha = float(data.get('bg_overlay_alpha', 0.68))
-            self.subjects = data.get('subjects', [])
-            self.schedule = data.get('schedule', [[], [], [], [], []])
-            self.global_notifications = data.get('global_notifications', True)
-            self.class_notifications = data.get('class_notifications', True)
-            self.mascot_enabled = data.get('mascot_enabled', True)
+            self.schedule = data.get(
+                'schedule',
+                [[], [], [], [], []]
+            )
+
+            self.global_notifications = data.get(
+                'global_notifications',
+                True
+            )
+
+            self.class_notifications = data.get(
+                'class_notifications',
+                True
+            )
+
+            self.custom_primary_color = data.get(
+                'custom_primary_color',
+                None
+            )
+
+            self.custom_primary_text = data.get(
+                'custom_primary_text',
+                None
+            )
+
+            self.custom_bg_image = data.get(
+                'custom_bg_image',
+                ''
+            )
+
+            self.bg_overlay_alpha = float(
+                data.get('bg_overlay_alpha', 0.68)
+            )
+
+            self.mascot_enabled = data.get(
+                'mascot_enabled',
+                True
+            )
+
             self.reminders = data.get('reminders', [])
             self.diary_entries = data.get('diary_entries', [])
+
+            # Mantener las categorías y sus evaluaciones antiguas.
+            # El peso ya no se utiliza.
+            for subject in self.subjects:
+                categories = subject.get('categories', [])
+
+                for category in categories:
+                    category.pop('w', None)
+
         except Exception as e:
             print(f"[DataStore] Error al cargar datos: {e}")
 
     def get_active_subject_obj(self):
-        for s in self.subjects:
-            if s.get('n') == self.active_subject:
-                return s
+        """Obtiene la materia seleccionada."""
+
+        for subject in self.subjects:
+            if subject.get('n') == self.active_subject:
+                return subject
+
         return None
 
+    def get_category_grades(self, cat_list):
+        """Obtiene todas las calificaciones registradas en las categorías."""
+
+        grades = []
+        total_evaluations = 0
+
+        for category in cat_list:
+            evaluations = category.get('it', [])
+
+            for evaluation in evaluations:
+                total_evaluations += 1
+
+                grade = evaluation.get('g')
+
+                if grade is not None:
+                    try:
+                        grade = float(grade)
+
+                        if 0 <= grade <= 10:
+                            grades.append(grade)
+
+                    except (ValueError, TypeError):
+                        pass
+
+        return grades, total_evaluations
+
     def calc_categories_for(self, cat_list):
-        pts = 0.0
-        ev = 0.0
-        tot = 0.0
-        for c in cat_list:
-            w = float(c.get('w', 0))
-            tot += w
-            graded = [it for it in c.get('it', []) if it.get('g') is not None]
-            if graded:
-                avg = sum(float(it['g']) for it in graded) / len(graded)
-                pts += avg * w / 100.0
-                ev += w
-        ev_clamped = min(100.0, max(0.0, ev))
-        tot_clamped = min(100.0, max(0.0, tot))
-        pend_clamped = max(0.0, 100.0 - ev_clamped)
-        return {'pts': pts, 'ev': ev_clamped, 'tot': tot_clamped, 'pend': pend_clamped}
+        """
+        Calcula el promedio sin pesos.
+        Todas las evaluaciones tienen la misma importancia.
+        """
+
+        grades, total = self.get_category_grades(cat_list)
+
+        if not grades or total == 0:
+            return {
+                'pts': 0.0,
+                'ev': 0.0,
+                'tot': 100.0 if total > 0 else 0.0,
+                'pend': 100.0
+            }
+
+        average = sum(grades) / len(grades)
+
+        progress = (len(grades) / total) * 100.0
+
+        progress = min(100.0, max(0.0, progress))
+
+        # Se conserva este formato para que las pantallas
+        # que ya utilizaban estos valores sigan funcionando.
+        points = average * progress / 100.0
+
+        return {
+            'pts': points,
+            'ev': progress,
+            'tot': 100.0,
+            'pend': max(0.0, 100.0 - progress)
+        }
 
     def get_subject_avg(self, subj):
-        cats = subj.get('categories', [])
-        if cats:
-            k = self.calc_categories_for(cats)
-            return (k['pts'] / k['ev'] * 100.0) if k['ev'] > 0 else 0.0
+        """Calcula el promedio simple de una materia."""
+
+        categories = subj.get('categories', [])
+
+        if categories:
+            grades, total = self.get_category_grades(categories)
+
+            if grades:
+                return sum(grades) / len(grades)
+
+            return 0.0
+
+        # Compatibilidad con materias antiguas sin categorías.
         return float(subj.get('a', 0.0))
 
     def get_subject_progress(self, subj):
-        cats = subj.get('categories', [])
-        if cats:
-            return min(100.0, max(0.0, self.calc_categories_for(cats)['ev']))
-        return min(100.0, max(0.0, float(subj.get('p', 0.0))))
+        """Calcula el porcentaje de evaluaciones calificadas."""
+
+        categories = subj.get('categories', [])
+
+        if categories:
+            grades, total = self.get_category_grades(categories)
+
+            if total == 0:
+                return 0.0
+
+            progress = (len(grades) / total) * 100.0
+
+            return min(100.0, max(0.0, progress))
+
+        # Compatibilidad con datos antiguos.
+        return min(
+            100.0,
+            max(0.0, float(subj.get('p', 0.0)))
+        )
 
     def get_general_avg(self):
+        """Calcula el promedio general de todas las materias."""
+
         if not self.subjects:
             return 0.0
-        return sum(self.get_subject_avg(s) for s in self.subjects) / len(self.subjects)
+
+        averages = [
+            self.get_subject_avg(subject)
+            for subject in self.subjects
+        ]
+
+        return sum(averages) / len(averages)
 
     def get_general_adv(self):
+        """Calcula el avance general de las materias."""
+
         if not self.subjects:
             return 0.0
-        adv = sum(self.get_subject_progress(s) for s in self.subjects) / len(self.subjects)
-        return min(100.0, max(0.0, adv))
+
+        progress = [
+            self.get_subject_progress(subject)
+            for subject in self.subjects
+        ]
+
+        average = sum(progress) / len(progress)
+
+        return min(100.0, max(0.0, average))
 
     def calc_need(self, goal, pts, pend, max_score=10.0):
+        """Calcula la nota necesaria para alcanzar la meta."""
+
         if pend <= 0:
             if pts >= goal:
                 return ('ok', '¡Meta alcanzada con éxito!')
-            return ('wa', 'No alcanzado (semestre finalizado)')
 
-        n = (goal - pts) / (pend / 100.0)
-        if n > max_score:
-            return ('wa', f'No alcanzable: necesitarías {n:.2f} (máx {max_score:.1f})')
-        if n <= 0:
-            return ('ok', '¡Meta asegurada! Ya la alcanzaste')
-        return ('ok', f'Necesitas {n:.2f} en el {pend:.0f}% pendiente')
+            return (
+                'wa',
+                'No alcanzado (semestre finalizado)'
+            )
 
+        needed = (goal - pts) / (pend / 100.0)
+
+        if needed > max_score:
+            return (
+                'wa',
+                f'No alcanzable: necesitarías {needed:.2f} '
+                f'(máx {max_score:.1f})'
+            )
+
+        if needed <= 0:
+            return (
+                'ok',
+                '¡Meta asegurada! Ya la alcanzaste'
+            )
+
+        return (
+            'ok',
+            f'Necesitas {needed:.2f} en el {pend:.0f}% pendiente'
+        )
 
 TAB_MAP = {
+    'welcome': 'home',
+    'login': 'home',
     'home': 'home',
-    'calc': 'home',
-    'diary': 'home',
-    'progress': 'home',
-    'remind': 'home',
     'subjects': 'subjects',
     'detail': 'subjects',
     'schedule': 'schedule',
     'import_schedule': 'schedule',
-    'profile': 'profile',
-    'login': 'profile'
+    'calc': 'calc',
+    'progress': 'progress',
+    'diary': 'diary',
+    'remind': 'remind',
+    'profile': 'profile'
 }
-
 
 class StudyMateApp(App):
     active_tab = StringProperty('home')
