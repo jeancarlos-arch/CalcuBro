@@ -1062,7 +1062,7 @@ class StudyMateApp(App):
                     pass
 
     def build(self):
-        self.title = "StudyMate"
+        self.title = "CalcuBro"
         self.mascot_enabled = getattr(self.data_store, 'mascot_enabled', True)
 
         # Cargar estilos globales

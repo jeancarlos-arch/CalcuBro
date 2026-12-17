@@ -112,7 +112,7 @@ def collect_due_notifications(
                     notified_keys.add(key)
                 rem_min = max(0, int((target_dt - now).total_seconds() // 60))
                 msg = f"Recordatorio: {title} (en {rem_min} min)" if rem_min > 0 else f"Recordatorio ahora: {title}"
-                alerts.append((key, "Recordatorio StudyMate", msg) if include_keys else ("Recordatorio StudyMate", msg))
+                alerts.append((key, "Recordatorio CalcuBro", msg) if include_keys else ("Recordatorio CalcuBro", msg))
 
     # 2. Revisar clases próximas de hoy (solo si el interruptor de clases está activo)
     if class_notifications:
@@ -215,7 +215,7 @@ def send_native_notification(title, message):
         notification.notify(
             title=title,
             message=message,
-            app_name="StudyMate",
+            app_name="CalcuBro",
             timeout=6,
         )
         return True

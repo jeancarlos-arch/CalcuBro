@@ -51,7 +51,7 @@ def start_android_foreground_service():
             nm = context.getSystemService(context.NOTIFICATION_SERVICE)
             channel = NotificationChannel(
                 JavaString(channel_id),
-                JavaString('StudyMate Recordatorios'),
+                JavaString('CalcuBro Recordatorios'),
                 NotificationManager.IMPORTANCE_LOW,
             )
             nm.createNotificationChannel(channel)
@@ -60,7 +60,7 @@ def start_android_foreground_service():
             builder = NotificationBuilder(context)
 
         icon_id = context.getApplicationInfo().icon
-        builder.setContentTitle(JavaString('StudyMate activo'))
+        builder.setContentTitle(JavaString('CalcuBro activo'))
         builder.setContentText(JavaString('Monitoreando tus recordatorios y clases'))
         builder.setSmallIcon(icon_id)
         builder.setOngoing(True)

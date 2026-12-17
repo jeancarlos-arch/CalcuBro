@@ -1,7 +1,7 @@
 [app]
 
 # (str) Title of your application
-title = StudyMate
+title = CalcuBro
 
 # (str) Package name
 package.name = studymate
