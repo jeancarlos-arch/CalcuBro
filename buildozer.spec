@@ -44,6 +44,18 @@ android.api = 34
 # (int) Minimum API your APK / AAB will support.
 android.minapi = 24
 
+# (int) Target Android API, should be as high as possible.
+android.api = 34
+
+# (int) Minimum API your APK / AAB will support.
+android.minapi = 24
+
+# (str) Android Build Tools version to use
+android.build_tools_version = 34.0.0
+
+# (str) Android NDK version to use
+android.ndk = 25b
+
 # (list) The Android archs to build for, choices: armeabi-v7a, arm64-v8a, x86, x86_64
 android.archs = arm64-v8a,armeabi-v7a
 
