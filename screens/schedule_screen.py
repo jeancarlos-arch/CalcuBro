@@ -812,27 +812,49 @@ class ScheduleScreen(Screen):
 
         modal = ModalView(
             size_hint=(0.88, None),
-            height='220dp',
+            height='230dp',
             auto_dismiss=False,
-            background_color=(0, 0, 0, 0.75)
+            background='',
+            background_color=(0, 0, 0, 0),
+            overlay_color=(0, 0, 0, 0.72)
         )
 
         content = BoxLayout(
             orientation='vertical',
-            padding=16,
+            padding=18,
             spacing=12
         )
+        with content.canvas.before:
+            from kivy.graphics import Color, RoundedRectangle, Line
+            Color(*app.card_color)
+            m_rect = RoundedRectangle(pos=content.pos, size=content.size, radius=[16])
+            Color(*app.card_border)
+            m_line = Line(
+                rounded_rectangle=[content.x, content.y, content.width, content.height, 16],
+                width=1.2
+            )
 
-        content.add_widget(Label(
+            def _upd_modal(obj, val, r=m_rect, l=m_line):
+                r.pos = obj.pos
+                r.size = obj.size
+                l.rounded_rectangle = [obj.x, obj.y, obj.width, obj.height, 16]
+
+            content.bind(pos=_upd_modal, size=_upd_modal)
+
+        lbl_title = Label(
             text="[b]¿Vaciar horario semanal?[/b]",
             markup=True,
             font_size='18sp',
             color=app.text_primary,
+            halign='center',
+            valign='middle',
             size_hint_y=None,
             height='30dp'
-        ))
+        )
+        lbl_title.bind(size=lbl_title.setter('text_size'))
+        content.add_widget(lbl_title)
 
-        content.add_widget(Label(
+        lbl_desc = Label(
             text=(
                 f"Se eliminarán las {total_classes} clases "
                 "registradas de lunes a viernes. "
@@ -840,28 +862,53 @@ class ScheduleScreen(Screen):
             ),
             color=app.text_secondary,
             font_size='13sp',
-            halign='center'
-        ))
+            halign='center',
+            valign='middle'
+        )
+        lbl_desc.bind(width=lambda inst, w: setattr(inst, 'text_size', (w, None)))
+        content.add_widget(lbl_desc)
 
         buttons = BoxLayout(
             size_hint_y=None,
-            height='42dp',
+            height='44dp',
             spacing=10
         )
 
         btn_cancel = Button(
             text="Cancelar",
             background_normal='',
-            background_color=app.card_border,
-            color=app.text_primary
+            background_down='',
+            background_color=(0, 0, 0, 0),
+            color=app.text_primary,
+            bold=True,
+            font_size='14sp'
         )
+        with btn_cancel.canvas.before:
+            from kivy.graphics import Color as BC1, RoundedRectangle as BR1
+            BC1(*app.card_border)
+            r_c1 = BR1(pos=btn_cancel.pos, size=btn_cancel.size, radius=[10])
+            btn_cancel.bind(
+                pos=lambda o, v, r=r_c1: setattr(r, 'pos', v),
+                size=lambda o, v, r=r_c1: setattr(r, 'size', v)
+            )
 
         btn_confirm = Button(
             text="Vaciar horario",
             background_normal='',
-            background_color=app.orange_color,
-            color=app.bg_color
+            background_down='',
+            background_color=(0, 0, 0, 0),
+            color=app.bg_color,
+            bold=True,
+            font_size='14sp'
         )
+        with btn_confirm.canvas.before:
+            from kivy.graphics import Color as BC2, RoundedRectangle as BR2
+            BC2(*app.orange_color)
+            r_c2 = BR2(pos=btn_confirm.pos, size=btn_confirm.size, radius=[10])
+            btn_confirm.bind(
+                pos=lambda o, v, r=r_c2: setattr(r, 'pos', v),
+                size=lambda o, v, r=r_c2: setattr(r, 'size', v)
+            )
 
         btn_cancel.bind(on_release=modal.dismiss)
 
