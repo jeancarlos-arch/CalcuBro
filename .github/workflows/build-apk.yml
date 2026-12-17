@@ -50,6 +50,24 @@ jobs:
           python -m pip install --upgrade pip
           pip install --upgrade buildozer "cython>=0.29,<3.0" setuptools wheel
 
+      - name: Fix Buildozer build-tools rc selection
+        run: |
+          python -c "
+          import inspect, buildozer.targets.android as mod
+          path = inspect.getfile(mod)
+          with open(path, 'r', encoding='utf-8') as f:
+              src = f.read()
+          old = 'build_tools_versions = ['
+          if old in src:
+              src = src.replace(
+                  'available_packages = self._read_available_packages()',
+                  'available_packages = [p for p in self._read_available_packages() if \"rc\" not in str(p) and \"-alpha\" not in str(p) and \"-beta\" not in str(p)]'
+              )
+              with open(path, 'w', encoding='utf-8') as f:
+                  f.write(src)
+              print('Patched:', path)
+          "
+
       - name: Inject GROQ_API_KEY if configured
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
@@ -60,7 +78,7 @@ jobs:
 
       - name: Build Android APK with Buildozer
         run: |
-          yes | buildozer -v android debug
+          buildozer -v android debug
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
