@@ -36,6 +36,22 @@ except ImportError:
 load_dotenv(override=True)
 
 
+def _load_groq_api_key():
+    """Obtiene GROQ_API_KEY desde entorno, .env o services/runtime_config.json (APK)."""
+    key = (os.getenv("GROQ_API_KEY") or "").strip()
+    if key:
+        return key
+    cfg_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "runtime_config.json")
+    if os.path.exists(cfg_path):
+        try:
+            with open(cfg_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            return str(data.get("GROQ_API_KEY") or "").strip()
+        except Exception:
+            pass
+    return ""
+
+
 def _get_store():
     app = App.get_running_app()
     return app.data_store if app and hasattr(app, "data_store") else None
@@ -252,7 +268,7 @@ def _call_groq_rest(api_key, payload):
 class CalcuBroBot:
     def __init__(self):
         load_dotenv(override=True)
-        self.api_key = os.getenv("GROQ_API_KEY")
+        self.api_key = _load_groq_api_key()
         self.client = Groq(api_key=self.api_key) if (self.api_key and Groq is not None) else None
         self.model_id = "openai/gpt-oss-120b"
 
@@ -314,5 +330,8 @@ class CalcuBroBot:
                         resultados.append(fn(**args))
                 return "\n".join(resultados) if resultados else "Acción completada."
             return msg.get("content") or "Listo."
-        except Exception:
-            return _procesar_local(mensaje_usuario)
+        except Exception as exc:
+            local_resp = _procesar_local(mensaje_usuario)
+            if not local_resp.startswith("No entendí el formato"):
+                return local_resp
+            return f"No pude conectar con el asistente IA ({exc}).\n\n{local_resp}"

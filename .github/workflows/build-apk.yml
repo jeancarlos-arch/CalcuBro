@@ -83,6 +83,7 @@ jobs:
         run: |
           if [ -n "$GROQ_API_KEY" ]; then
             echo "GROQ_API_KEY=$GROQ_API_KEY" > .env
+            python -c "import json, os; json.dump({'GROQ_API_KEY': os.environ['GROQ_API_KEY']}, open('services/runtime_config.json', 'w', encoding='utf-8'))"
           fi
 
       - name: Build Android APK with Buildozer

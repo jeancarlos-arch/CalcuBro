@@ -20,6 +20,7 @@ bin/
 
 # Datos locales y secretos
 .env
+services/runtime_config.json
 calcubro_data.json
 studymate_data.json
 notified_keys.json
