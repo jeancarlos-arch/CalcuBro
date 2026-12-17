@@ -292,29 +292,116 @@ class ImportScreen(Screen):
         ImagePickerModal(on_select_cb=self._on_image_selected).open()
 
     def take_photo(self):
-        """Usa la cámara nativa en Android con plyer o abre el selector de archivo en PC."""
+        """Usa la cámara nativa en Android con MediaStore URI o abre el selector de archivo en PC."""
         if platform == 'android':
             try:
                 from android.permissions import Permission, check_permission, request_permissions  # pyright: ignore[reportMissingImports]
                 cam_perm = getattr(Permission, 'CAMERA', 'android.permission.CAMERA')
+                perms_needed = []
                 if not check_permission(cam_perm):
-                    request_permissions([cam_perm])
-                from plyer import camera
-                app = App.get_running_app()
-                target_dir = app.user_data_dir if app else os.path.dirname(os.path.abspath(__file__))
-                photo_path = os.path.join(target_dir, 'horario_captura.jpg')
-                camera.take_picture(
-                    filename=photo_path,
-                    on_complete=lambda path: Clock.schedule_once(lambda dt: self._on_image_selected(path), 0)
-                )
+                    perms_needed.append(cam_perm)
+
+                # En Android <= 9 (API <= 28), MediaStore requiere WRITE_EXTERNAL_STORAGE
+                from jnius import autoclass
+                BuildVersion = autoclass('android.os.Build$VERSION')
+                if BuildVersion.SDK_INT <= 28:
+                    write_perm = getattr(Permission, 'WRITE_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE')
+                    if not check_permission(write_perm):
+                        perms_needed.append(write_perm)
+
+                if perms_needed:
+                    def _on_perm_result(permissions, grants):
+                        if any(p == cam_perm and g for p, g in zip(permissions, grants)) or check_permission(cam_perm):
+                            Clock.schedule_once(lambda dt: self._launch_android_camera(), 0)
+                        else:
+                            Clock.schedule_once(
+                                lambda dt: App.get_running_app().show_toast("Se necesita permiso de cámara para tomar la foto"),
+                                0,
+                            )
+                    request_permissions(perms_needed, _on_perm_result)
+                    return
+
+                self._launch_android_camera()
                 return
-            except Exception:
-                pass
+            except Exception as exc:
+                app = App.get_running_app()
+                if app:
+                    app.show_toast(f"No se pudo abrir la cámara: {exc}")
+                return
 
         app = App.get_running_app()
         if app:
             app.show_toast("Cámara nativa disponible en celular; elige una captura de tu PC")
         self.pick_from_gallery()
+
+    def _launch_android_camera(self):
+        """Lanza ACTION_IMAGE_CAPTURE usando content:// URI de MediaStore (compatible Android 7-15)."""
+        import time
+        from jnius import autoclass
+        from android import activity  # pyright: ignore[reportMissingImports]
+
+        REQUEST_CAMERA_CAPTURE = 9102
+        PythonActivity = autoclass('org.kivy.android.PythonActivity')
+        Intent = autoclass('android.content.Intent')
+        MediaStore = autoclass('android.provider.MediaStore')
+        MediaImages = autoclass('android.provider.MediaStore$Images$Media')
+        ContentValues = autoclass('android.content.ContentValues')
+        JavaString = autoclass('java.lang.String')
+
+        current_activity = PythonActivity.mActivity
+        resolver = current_activity.getContentResolver()
+
+        values = ContentValues()
+        values.put(JavaString('_display_name'), JavaString(f'calcubro_horario_{int(time.time())}.jpg'))
+        values.put(JavaString('mime_type'), JavaString('image/jpeg'))
+        image_uri = resolver.insert(MediaImages.EXTERNAL_CONTENT_URI, values)
+        if image_uri is None:
+            raise RuntimeError("No se pudo crear archivo temporal en MediaStore")
+
+        def _on_activity_result(request_code, result_code, intent_data):
+            if request_code != REQUEST_CAMERA_CAPTURE:
+                return
+            try:
+                activity.unbind(on_activity_result=_on_activity_result)
+            except Exception:
+                pass
+
+            Activity = autoclass('android.app.Activity')
+            if result_code != Activity.RESULT_OK:
+                try:
+                    resolver.delete(image_uri, None, None)
+                except Exception:
+                    pass
+                return
+
+            try:
+                app = App.get_running_app()
+                target_dir = app.user_data_dir if app else os.path.dirname(os.path.abspath(__file__))
+                os.makedirs(target_dir, exist_ok=True)
+                photo_path = os.path.join(target_dir, 'horario_captura.jpg')
+
+                in_stream = resolver.openInputStream(image_uri)
+                buf = bytearray(8192)
+                with open(photo_path, 'wb') as out_f:
+                    while True:
+                        read_len = in_stream.read(buf)
+                        if read_len <= 0:
+                            break
+                        out_f.write(bytes(buf[:read_len]))
+                in_stream.close()
+
+                Clock.schedule_once(lambda dt: self._on_image_selected(photo_path), 0)
+            except Exception as copy_exc:
+                Clock.schedule_once(
+                    lambda dt: App.get_running_app().show_toast(f"Error guardando foto: {copy_exc}"),
+                    0,
+                )
+
+        activity.bind(on_activity_result=_on_activity_result)
+        cam_intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+        cam_intent.putExtra(MediaStore.EXTRA_OUTPUT, image_uri)
+        cam_intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        current_activity.startActivityForResult(cam_intent, REQUEST_CAMERA_CAPTURE)
 
     def _on_image_selected(self, image_path):
         if image_path and os.path.exists(image_path):
