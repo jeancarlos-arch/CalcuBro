@@ -27,7 +27,7 @@ version = 1.0.0
 
 # (list) Application requirements
 # comma separated e.g. requirements = sqlite3,kivy
-requirements = python3,kivy==2.3.0,plyer,pyjnius,android,openssl,pillow
+requirements = python3==3.11.5,hostpython3==3.11.5,kivy==2.3.0,plyer,pyjnius,android,openssl,pillow
 
 # (str) Supported orientation (one of landscape, sensorLandscape, portrait, sensorPortrait or all)
 orientation = portrait
@@ -49,6 +49,12 @@ android.archs = arm64-v8a,armeabi-v7a
 
 # (list) List of service to declare (Name:entrypoint.py[:sticky])
 services = StudyMateNotifier:service/main.py:foreground:sticky:foregroundServiceType=dataSync
+
+# (str) Android NDK version to use
+android.ndk = 25b
+
+# (str) python-for-android branch to use
+p4a.branch = v2024.01.21
 
 # (bool) Accept SDK license agreements automatically
 android.accept_sdk_license = True
